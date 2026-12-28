@@ -302,7 +302,16 @@ finished:
 	d->speedApprox = gh->speedApprox;
 	d->actionsFlagSet &= ~ACTION_BOT;
 	BOTS_Driver_Convert(d);
-	BOTS_ThTick_Drive(t);
+	if ((d->actionsFlagSet & ACTION_BOT) != 0)
+	{
+		BOTS_ThTick_Drive(t);
+	}
+	else
+	{
+		// A custom track without AI lines cannot drive the ghost past its tape.
+		d->ghostBoolInit = 0;
+		inst->flags |= HIDE_MODEL;
+	}
 	d->actionsFlagSet |= ACTION_RACE_FINISHED;
 	t->flags |= THREAD_FLAG_DISABLE_COLLISION;
 	return;

@@ -200,8 +200,20 @@ void CS_Credits_NewDancer(struct Thread *dancerTh, s16 dancerModelID)
 
 	// store globally, make instance invisible
 	CS_CREDITS_DANCER_THREAD = dancerTh;
-	CS_CREDITS_DANCER = dancerTh->inst;
-	CS_CREDITS_DANCER->flags |= HIDE_MODEL;
+	CS_CREDITS_DANCER = dancerTh != NULL ? dancerTh->inst : NULL;
+	if (CS_CREDITS_DANCER != NULL)
+	{
+		CS_CREDITS_DANCER->flags |= HIDE_MODEL;
+	}
+	else
+	{
+		// The outgoing level can unload before another dancer fills the trail.
+		for (int i = 0; i < CS_CREDITS_GHOST_COUNT; i++)
+		{
+			creditsObj->creditGhostModel[i] = NULL;
+			creditsObj->creditGhostInst[i]->flags |= HIDE_MODEL;
+		}
+	}
 
 	creditsObj->countdown = CS_CREDITS_COUNTDOWN_FRAMES;
 
@@ -223,6 +235,12 @@ void CS_Credits_NewDancer(struct Thread *dancerTh, s16 dancerModelID)
 
 int CS_Credits_NewCreditGhosts(void)
 {
+	// If the dancer failed to spawn, there is no new model to wait for.
+	if (CS_CREDITS_DANCER == NULL)
+	{
+		return 1;
+	}
+
 	s16 i;
 	struct CreditsObj *co = &creditsBSS.creditsObj;
 	struct Model *model = CS_CREDITS_DANCER->model;
@@ -423,8 +441,15 @@ void CS_Credits_ThTick(void)
 			// Copy the trail backwards so each ghost receives the previous frame's model.
 			for (i = CS_CREDITS_GHOST_COUNT - 1; i > 0; i--)
 			{
-				CS_Credits_AnimateCreditGhost(co->creditGhostInst[i], co->creditGhostInst[i - 1], i);
 				co->creditGhostModel[i] = co->creditGhostModel[i - 1];
+				if (co->creditGhostModel[i] != NULL)
+				{
+					CS_Credits_AnimateCreditGhost(co->creditGhostInst[i], co->creditGhostInst[i - 1], i);
+				}
+				else
+				{
+					co->creditGhostInst[i]->flags |= HIDE_MODEL;
+				}
 			}
 
 			CS_Credits_AnimateCreditGhost(co->creditGhostInst[0], co->creditDanceInst, i);
