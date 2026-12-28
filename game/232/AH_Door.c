@@ -392,7 +392,10 @@ checkOpening:
 		leftRot.y = doorInst->instDef->rot.y + door->doorRot.y;
 		leftRot.z = door->doorRot.z;
 		ConvertRotToMatrix(&doorInst->matrix, &leftRot);
-		ConvertRotToMatrix(&door->otherDoor->matrix, &desiredPos);
+		if (door->otherDoor != NULL)
+		{
+			ConvertRotToMatrix(&door->otherDoor->matrix, &desiredPos);
+		}
 		if (door->keyShrinkFrame < AH_DOOR_KEY_SHRINK_FRAME_COUNT)
 		{
 			for (i = 0; i < AH_WOOD_DOOR_KEY_COUNT; i++)
@@ -498,37 +501,31 @@ void AH_Door_LInB(struct Instance *inst)
 	levelID = GAME_TRACKER->levelID;
 	if (levelID == GLACIER_PARK)
 	{
-		// Two key holes.
-		door->otherDoor = INSTANCE_Birth3D(GAME_TRACKER->modelPtr[STATIC_DOOR3], AH_DOOR_NAME, t);
+		model = GAME_TRACKER->modelPtr[STATIC_DOOR3];
 	}
 	else if (levelID == N_SANITY_BEACH && door->doorID == AH_DOOR_BEACH_TO_GEMSTONE_VALLEY)
 	{
-		// No key holes.
 		model = GAME_TRACKER->modelPtr[STATIC_DOOR2];
-		if (model != NULL)
-			door->otherDoor = INSTANCE_Birth3D(model, AH_DOOR_NAME, t);
-		else
-			door->otherDoor = NULL;
 	}
 	else
 	{
-		// One key hole.
-		door->otherDoor = INSTANCE_Birth3D(GAME_TRACKER->modelPtr[STATIC_DOOR], AH_DOOR_NAME, t);
+		model = GAME_TRACKER->modelPtr[STATIC_DOOR];
 	}
 
-	door->otherDoor->flags |= SPLIT_SPECIAL | REVERSE_CULL_DIRECTION;
-	door->otherDoor->matrix = inst->matrix;
-	door->otherDoor->scale.x = -FP_ONE;
-	door->otherDoor->flags |= REVERSE_CULL_DIRECTION;
-
-	ratio = MATH_Cos(inst->instDef->rot.y) * AH_DOOR_PAIR_OFFSET;
-	door->otherDoor->matrix.t[0] = inst->matrix.t[0] + (ratio >> 12);
-	door->otherDoor->matrix.t[1] = inst->matrix.t[1];
-	ratio = MATH_Sin(inst->instDef->rot.y) * AH_DOOR_PAIR_OFFSET;
-	door->otherDoor->matrix.t[2] = inst->matrix.t[2] + (ratio >> 12);
-
+	// The level's half still controls access if the second leaf can't be drawn.
+	door->otherDoor = model != NULL ? INSTANCE_Birth3D(model, AH_DOOR_NAME, t) : NULL;
 	inst->model->headers->flags |= 2;
-	door->otherDoor->model->headers->flags |= 2;
+	if (door->otherDoor != NULL)
+	{
+		door->otherDoor->flags |= SPLIT_SPECIAL | REVERSE_CULL_DIRECTION;
+		door->otherDoor->matrix = inst->matrix;
+		door->otherDoor->scale.x = -FP_ONE;
+		ratio = MATH_Cos(inst->instDef->rot.y) * AH_DOOR_PAIR_OFFSET;
+		door->otherDoor->matrix.t[0] += ratio >> 12;
+		ratio = MATH_Sin(inst->instDef->rot.y) * AH_DOOR_PAIR_OFFSET;
+		door->otherDoor->matrix.t[2] += ratio >> 12;
+		door->otherDoor->model->headers->flags |= 2;
+	}
 
 	const int doorIndex = AdventureSession_FindDoor(GAME_TRACKER->levelID, door->doorID);
 	const b32 doorIsOpen = g_config.unlockAllGates || AdventureSession_DoorOpen(doorIndex);
@@ -545,6 +542,9 @@ void AH_Door_LInB(struct Instance *inst)
 		leftRot.z = door->doorRot.z;
 
 		ConvertRotToMatrix(&inst->matrix, &leftRot);
-		ConvertRotToMatrix(&door->otherDoor->matrix, &rightRot);
+		if (door->otherDoor != NULL)
+		{
+			ConvertRotToMatrix(&door->otherDoor->matrix, &rightRot);
+		}
 	}
 }

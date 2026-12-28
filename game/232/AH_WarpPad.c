@@ -826,17 +826,13 @@ void AH_WarpPad_LInB(struct Instance *inst)
 	if (GAME_TRACKER->modelPtr[STATIC_BEAM] != 0)
 	{
 		warppadObj->slots.inst[WPIS_OPEN_BEAM] = INSTANCE_Birth3D(GAME_TRACKER->modelPtr[STATIC_BEAM], "beam", t);
-
-		warppadObj->slots.inst[WPIS_OPEN_BEAM]->matrix = inst->matrix;
-		warppadObj->slots.inst[WPIS_OPEN_BEAM]->matrix.t[0] = inst->matrix.t[0];
-		warppadObj->slots.inst[WPIS_OPEN_BEAM]->matrix.t[1] = inst->matrix.t[1];
-		warppadObj->slots.inst[WPIS_OPEN_BEAM]->matrix.t[2] = inst->matrix.t[2];
-
-		warppadObj->slots.inst[WPIS_OPEN_BEAM]->alphaScale = AH_WP_OPEN_BEAM_ALPHA;
 	}
 
-	else
-		warppadObj->slots.inst[WPIS_OPEN_BEAM] = 0;
+	if (warppadObj->slots.inst[WPIS_OPEN_BEAM] != NULL)
+	{
+		warppadObj->slots.inst[WPIS_OPEN_BEAM]->matrix = inst->matrix;
+		warppadObj->slots.inst[WPIS_OPEN_BEAM]->alphaScale = AH_WP_OPEN_BEAM_ALPHA;
+	}
 
 	// if spiral ring exists
 	for (i = 0; i < AH_WP_WISP_COUNT; i++)
@@ -844,16 +840,15 @@ void AH_WarpPad_LInB(struct Instance *inst)
 		if (GAME_TRACKER->modelPtr[STATIC_BOTTOMRING] != 0)
 		{
 			warppadObj->slots.visuals.rings[i] = INSTANCE_Birth3D(GAME_TRACKER->modelPtr[STATIC_BOTTOMRING], "bottomRing", t);
+			if (warppadObj->slots.visuals.rings[i] == NULL)
+			{
+				continue;
+			}
 
 			warppadObj->slots.visuals.rings[i]->matrix = inst->matrix;
-			warppadObj->slots.visuals.rings[i]->matrix.t[0] = inst->matrix.t[0];
-			warppadObj->slots.visuals.rings[i]->matrix.t[1] = inst->matrix.t[1] + i * AH_WP_OPEN_RING_HEIGHT_STEP;
-			warppadObj->slots.visuals.rings[i]->matrix.t[2] = inst->matrix.t[2];
-
+			warppadObj->slots.visuals.rings[i]->matrix.t[1] += i * AH_WP_OPEN_RING_HEIGHT_STEP;
 			warppadObj->slots.visuals.rings[i]->alphaScale = AH_WP_OPEN_RING_ALPHA;
 		}
-		else
-			warppadObj->slots.visuals.rings[i] = 0;
 	}
 
 	for (i = 0; i < AH_WP_REWARD_INSTANCE_COUNT; i++)
