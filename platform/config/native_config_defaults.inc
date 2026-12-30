@@ -57,6 +57,7 @@
 .anisotropicFiltering = false,
 .requestedRenderer = RENDERER_CLASSIC,
 .autosave = false,
+.liveSplit = false,
 .saveAnywhere = false,
 .audioFxVolume = CONFIG_AUDIO_DEFAULT_FX_VOLUME,
 .audioMusicVolume = CONFIG_AUDIO_DEFAULT_MUSIC_VOLUME,

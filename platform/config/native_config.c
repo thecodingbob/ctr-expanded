@@ -354,6 +354,14 @@ const ConfigEntry g_configEntries[] = {
         .valuePtr = &g_config.autosave
     },
     {
+        .section = CONFIG_SECTION_GENERAL,
+        .key = "live_split",
+        .availableDuringPause = true,
+        .lngKey = LNG_EXPANDED_CONFIG_LIVE_SPLIT,
+        .type = CFG_BOOL,
+        .valuePtr = &g_config.liveSplit
+    },
+    {
         .section = CONFIG_SECTION_INTERFACE,
         .key = "remember_camera",
         .availableDuringPause = true,

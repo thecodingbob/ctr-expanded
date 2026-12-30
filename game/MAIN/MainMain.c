@@ -3,6 +3,8 @@
 #include <platform.h>
 #include <platform/music/music_assignments.h>
 #include <platform/custom-tracks/native_track_library.h>
+#include <platform/livesplit/native_livesplit.h>
+#include <SDL3/SDL_timer.h>
 
 #if defined(CTR_INTERNAL)
 #include <platform/native_bench.h>
@@ -80,6 +82,7 @@ u32 CTR_Main(void)
 		const uint32_t loadStartMS = sdata->Loading.stage >= LOAD_TEN_STAGES_0 ? Platform_GetTicksMS() : 0;
 		LOAD_NextQueuedFile();
 		CDSYS_XAPauseAtEnd();
+		NativeLiveSplit_Update(gGT, SDL_GetTicks());
 
 		switch (sdata->mainGameState)
 		{

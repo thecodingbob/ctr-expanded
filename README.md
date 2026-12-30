@@ -107,6 +107,7 @@ for offline patch import. On Linux the decoder runs as a separate x86-64 process
 |-------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Change settings or compare defaults | [Options and profiles](docs/features/OPTIONS.md) · [Controls](docs/features/CONTROLS.md) · [Languages](docs/features/LANGUAGE.md)                      |
 | Start a new Adventure               | [Co-op](docs/features/2P_ADVENTURE.md) · [Difficulty](docs/features/ADVENTURE_DIFFICULTY.md) · [Custom Adventures](docs/features/CUSTOM_ADVENTURES.md) |
+| Time a run with LiveSplit           | [LiveSplit](docs/features/LIVESPLIT.md)                                                                                                                 |
 | Set up Chaos                        | [Effects and triggers](docs/features/CHAOS.md) · [External providers](docs/features/CHAOS_EXTERNAL_PROVIDER.md)                                        |
 | Add community content               | [Patch import](docs/features/CUSTOM_CONTENT.md) · [Tracks](docs/features/CUSTOM_TRACKS.md) · [Characters](docs/features/CUSTOM_CHARACTERS.md)          |
 
