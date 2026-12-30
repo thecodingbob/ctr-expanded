@@ -130,6 +130,19 @@ static bool Chaos_IsRunningFor(ChaosEffectId effect, int player)
 
 static bool Chaos_HasActivation(ChaosEffectId effect);
 
+// An effect that is always on neither starts again nor gives way to another.
+static bool Chaos_BlockedByAlwaysOn(ChaosEffectId effect)
+{
+	for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)
+	{
+		if (sdata->chaosRuntime.alwaysOn[id] && (id == effect || ChaosEffect_Replaces(effect, (ChaosEffectId)id)))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 bool Chaos_IsEffectReady(ChaosEffectId effect, int player)
 {
 	if (effect == CHAOS_EFFECT_DIRECTORS_CUT && !CAM_HasDemoShots()) { return false; }
@@ -140,7 +153,7 @@ bool Chaos_IsEffectReady(ChaosEffectId effect, int player)
 		if (Chaos_HasActivation(CHAOS_EFFECT_EARLY_VERDICT)) { return false; }
 		if (effect != CHAOS_EFFECT_TILT_PANIC && Chaos_HasActivation(CHAOS_EFFECT_TILT_PANIC)) { return false; }
 	}
-	return ChaosEffect_Def(effect) != NULL && *Chaos_EffectCooldown(effect, player) <= 0 &&
+	return ChaosEffect_Def(effect) != NULL && !Chaos_BlockedByAlwaysOn(effect) && *Chaos_EffectCooldown(effect, player) <= 0 &&
 	       !Chaos_IsRunningFor(effect, player) && Chaos_CanLaunchEffect(effect);
 }
 
@@ -215,6 +228,24 @@ bool Chaos_IsRunning(const struct GameTracker *gGT)
 	                                gGT->trafficLightsTimer < 1);
 }
 
+// Pausing suspends the rules but not the view.
+bool Chaos_IsHubView(const struct GameTracker *gGT)
+{
+	return sdata->chaosRuntime.hubInitialized && sdata->chaosSettings.armed &&
+	       ChaosGate_IsHubEligible(gGT->gameMode1 & ~PAUSE_ALL, gGT->overlayIndex_Threads);
+}
+
+static bool Chaos_IsRunningInHub(const struct GameTracker *gGT)
+{
+	return Chaos_IsHubView(gGT) && sdata->ptrActiveMenu == NULL && sdata->Loading.stage == LOAD_IDLE &&
+	       (gGT->gameMode1 & (PAUSE_ALL | DEBUG_MENU)) == 0;
+}
+
+bool Chaos_RulesApply(const struct GameTracker *gGT)
+{
+	return Chaos_IsRunning(gGT) || Chaos_IsRunningInHub(gGT);
+}
+
 void Chaos_Init(u32 seed)
 {
 	// Seed once per launch; checkpoints restore the exact captured RNG state.
@@ -245,6 +276,10 @@ static void Chaos_RemoveActivation(int player, int index, s32 elapsedSinceEndMS)
 
 static bool Chaos_HasActivation(ChaosEffectId effect)
 {
+	if (sdata->chaosRuntime.alwaysOn[effect])
+	{
+		return true;
+	}
 	for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
 	{
 		const struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
@@ -287,7 +322,7 @@ void Chaos_Reset(void)
 {
 	NativeAudio_SetPausedVoices(0, false);
 	NativeAudio_SetMutedVoices(0, false);
-	if (sdata->chaosRuntime.raceInitialized)
+	if (sdata->chaosRuntime.raceInitialized || sdata->chaosRuntime.hubInitialized)
 	{
 		if (Chaos_HasActivation(CHAOS_EFFECT_EARLY_VERDICT)) { Chaos_EndMusic(CHAOS_EFFECT_EARLY_VERDICT); }
 		else if (Chaos_HasActivation(CHAOS_EFFECT_TILT_PANIC)) { Chaos_EndMusic(CHAOS_EFFECT_TILT_PANIC); }
@@ -356,13 +391,19 @@ void Chaos_BeginRace(struct GameTracker *gGT)
 	// Initialization may precede unpausing; GO gates updates, not race setup.
 	const bool eligible = sdata->chaosSettings.armed && !gGT->boolDemoMode &&
 	    ChaosGate_IsRaceEligible(gGT->gameMode1 & ~(PAUSE_ALL | LOADING), gGT->overlayIndex_Threads, true);
-	if (eligible && sdata->chaosSettings.effects[CHAOS_EFFECT_DIRECTORS_CUT] && Chaos_EffectFitsRace(gGT, CHAOS_EFFECT_DIRECTORS_CUT))
+	const struct ChaosSettings *settings = &sdata->chaosSettings;
+	const bool usesDemoCamera = settings->effects[CHAOS_EFFECT_DIRECTORS_CUT] || settings->alwaysOn[CHAOS_EFFECT_DIRECTORS_CUT];
+	if (eligible && usesDemoCamera && Chaos_EffectFitsRace(gGT, CHAOS_EFFECT_DIRECTORS_CUT))
 	{
 		CAM_PrepareDemoCamera(gGT->level1);
 	}
 	Chaos_PublishEffects();
 	if (!eligible)
 	{
+		// A won race returns to the podium first. The hub follows without another start,
+		// so the overlay is left to the checks that run each frame.
+		sdata->chaosRuntime.hubInitialized = settings->armed && (gGT->gameMode1 & ADVENTURE_MODE) != 0 &&
+		    (gGT->gameMode1 & ADVENTURE_ARENA) != 0;
 		return;
 	}
 	sdata->chaosRuntime.raceInitialized = true;
@@ -422,81 +463,27 @@ static void Chaos_RemoveActivation(int player, int index, s32 elapsedSinceEndMS)
 	Chaos_OnEffectDeactivated(&activation, player, elapsedSinceEndMS);
 }
 
-static void Chaos_RemovePlayerReplacedEffects(ChaosEffectId effect, ChaosEffectId replaced, int player, int otherPlayer)
-{
-	struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[otherPlayer];
-	for (int i = 0; i < pool->numInstantNotices;)
-	{
-		const ChaosEffectId notice = pool->instantNotices[i].effect;
-		if (notice == replaced && Chaos_EffectsShareTargets(notice, otherPlayer, effect, player))
-		{
-			Chaos_RemoveInstantNotice(pool, i);
-		}
-		else
-		{
-			i++;
-		}
-	}
-	for (int i = 0; i < pool->numActive;)
-	{
-		const ChaosEffectId active = pool->active[i].effect;
-		const bool replacesJumpEffect = effect == CHAOS_EFFECT_MY_PLANET_NEEDS_ME &&
-		    (active == CHAOS_EFFECT_GROUNDED || active == CHAOS_EFFECT_HYDRAULICS);
-		// Drifting starts with a hop, which Grounded removes.
-		const bool replacesDrift = (effect == CHAOS_EFFECT_GROUNDED && active == CHAOS_EFFECT_WRONG_KART_GAME) ||
-		    (effect == CHAOS_EFFECT_WRONG_KART_GAME && active == CHAOS_EFFECT_GROUNDED);
-		if ((active == replaced || replacesJumpEffect || replacesDrift) &&
-		    Chaos_EffectsShareTargets(active, otherPlayer, effect, player))
-		{
-			Chaos_RemoveActivation(otherPlayer, i, 0);
-		}
-		else
-		{
-			i++;
-		}
-	}
-}
-
 static void Chaos_RemoveReplacedEffects(ChaosEffectId effect, int player)
 {
-	ChaosEffectId replaced = CHAOS_EFFECT_NONE;
-	static const ChaosEffectId opposites[][2] = {
-		{CHAOS_EFFECT_MIRROR_MIRROR, CHAOS_EFFECT_TOTALLY_SOBER},
-		{CHAOS_EFFECT_FLY_ME_TO_THE_MOON, CHAOS_EFFECT_HEAVY_METAL},
-		{CHAOS_EFFECT_SUNDAY_DRIVER, CHAOS_EFFECT_GOTTA_GO_FAST},
-		{CHAOS_EFFECT_HOLE_IN_THE_TANK, CHAOS_EFFECT_TOO_BOOSTED_TO_FAIL},
-		{CHAOS_EFFECT_THIS_IS_FIRE, CHAOS_EFFECT_BROWN_FIRE},
-		{CHAOS_EFFECT_GROUNDED, CHAOS_EFFECT_HYDRAULICS},
-		{CHAOS_EFFECT_BIG_KART_ENERGY, CHAOS_EFFECT_SMALL_KART_ENERGY},
-		{CHAOS_EFFECT_ARENA_CHAMPIONS, CHAOS_EFFECT_ARENA_CHUMPS},
-		{CHAOS_EFFECT_ZA_WARUDO, CHAOS_EFFECT_KING_CRIMSON},
-		{CHAOS_EFFECT_FAIR_MODE, CHAOS_EFFECT_BOTTOMLESS_BAG},
-		{CHAOS_EFFECT_CLASSIC_GTA, CHAOS_EFFECT_DIRECTORS_CUT},
-	};
-	for (int i = 0; i < (int)len(opposites); i++)
-	{
-		if (effect == opposites[i][0] || effect == opposites[i][1])
-		{
-			replaced = effect == opposites[i][0] ? opposites[i][1] : opposites[i][0];
-			break;
-		}
-	}
-	// Instant gifts remove a restriction; the reverse is not a conflict.
-	if (effect == CHAOS_EFFECT_RESERVE_INJECTION)
-	{
-		replaced = CHAOS_EFFECT_HOLE_IN_THE_TANK;
-	}
-	else if (effect == CHAOS_EFFECT_USE_THIS)
-	{
-		replaced = CHAOS_EFFECT_FAIR_MODE;
-	}
-	else if (effect == CHAOS_EFFECT_GHOSTING)
-	{
-		replaced = CHAOS_EFFECT_VACUUM_CLEANER;
-	}
 	for (int otherPlayer = 0; otherPlayer < Chaos_PlayerPoolCount(); otherPlayer++)
 	{
-		Chaos_RemovePlayerReplacedEffects(effect, replaced, player, otherPlayer);
+		struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[otherPlayer];
+		for (int i = pool->numInstantNotices - 1; i >= 0; i--)
+		{
+			const ChaosEffectId notice = pool->instantNotices[i].effect;
+			if (ChaosEffect_Replaces(effect, notice) && Chaos_EffectsShareTargets(notice, otherPlayer, effect, player))
+			{
+				Chaos_RemoveInstantNotice(pool, i);
+			}
+		}
+		for (int i = pool->numActive - 1; i >= 0; i--)
+		{
+			const ChaosEffectId active = pool->active[i].effect;
+			if (ChaosEffect_Replaces(effect, active) && Chaos_EffectsShareTargets(active, otherPlayer, effect, player))
+			{
+				Chaos_RemoveActivation(otherPlayer, i, 0);
+			}
+		}
 	}
 }
 
@@ -633,6 +620,10 @@ bool Chaos_UsesTimePalette(void)
 
 bool Chaos_HasEffectForDriver(ChaosEffectId effect, const struct Driver *driver)
 {
+	if (sdata->chaosRuntime.alwaysOn[effect] && Chaos_TargetsDriver(effect, driver))
+	{
+		return true;
+	}
 	for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
 	{
 		const struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
@@ -649,7 +640,7 @@ bool Chaos_HasEffectForDriver(ChaosEffectId effect, const struct Driver *driver)
 
 bool Chaos_IsActiveForDriver(ChaosEffectId effect, const struct Driver *driver)
 {
-	return Chaos_IsRunning(sdata->gGT) && Chaos_HasEffectForDriver(effect, driver);
+	return Chaos_RulesApply(sdata->gGT) && Chaos_HasEffectForDriver(effect, driver);
 }
 
 static void Chaos_TickPlayerActivations(int player, s32 elapsedMS, bool timeStopped)
@@ -733,9 +724,61 @@ static void Chaos_TickCooldowns(s32 elapsedMS)
 	}
 }
 
+static void Chaos_StartAlwaysOn(const struct GameTracker *gGT)
+{
+	struct ChaosRuntime *runtime = &sdata->chaosRuntime;
+	if (runtime->alwaysOnStarted)
+	{
+		return;
+	}
+	runtime->alwaysOnStarted = true;
+	const int characters = CustomCharacter_RosterCount();
+	for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)
+	{
+		const struct ChaosActivation activation = {.effect = (ChaosEffectId)id};
+		if (!sdata->chaosSettings.alwaysOn[id] || !ChaosEffect_CanStayOn(activation.effect) ||
+		    !Chaos_IsEffectReady(activation.effect, 0) ||
+		    !ChaosEvent_EffectFits(activation.effect, gGT->gameMode1, gGT->numPlyrCurrGame, gGT->numBotsNextGame, characters))
+		{
+			continue;
+		}
+		runtime->alwaysOn[id] = true;
+		for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
+		{
+			Chaos_ApplyOneOff(&activation, player);
+		}
+		Chaos_MarkExternalEffectsDirty();
+	}
+}
+
+// Without a timer to end it, the size has to be given back at each player's own finish.
+static void Chaos_RestoreFinishedKartScale(const struct GameTracker *gGT)
+{
+	const bool *alwaysOn = sdata->chaosRuntime.alwaysOn;
+	if (!alwaysOn[CHAOS_EFFECT_BIG_KART_ENERGY] && !alwaysOn[CHAOS_EFFECT_SMALL_KART_ENERGY])
+	{
+		return;
+	}
+	for (int i = 0; i < gGT->numPlyrCurrGame && i < (int)len(gGT->drivers); i++)
+	{
+		struct Driver *driver = gGT->drivers[i];
+		if (driver != NULL && (driver->actionsFlagSet & ACTION_RACE_FINISHED) != 0)
+		{
+			Chaos_ResetKartScale(driver);
+		}
+	}
+}
+
 void Chaos_Update(struct GameTracker *gGT)
 {
-	if (!Chaos_IsRunning(gGT) || gGT->elapsedTimeMS <= 0)
+	if (!Chaos_RulesApply(gGT) || gGT->elapsedTimeMS <= 0)
+	{
+		return;
+	}
+	Chaos_StartAlwaysOn(gGT);
+	Chaos_RestoreFinishedKartScale(gGT);
+	// Triggers, timers and cooldowns belong to races.
+	if (!Chaos_IsRunning(gGT))
 	{
 		return;
 	}

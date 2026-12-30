@@ -337,9 +337,11 @@ static void TestTriggerLayoutAndIntervalRetention(void)
 		const bool timed = expectedTrigger == CHAOS_TRIGGER_RANDOM || expectedTrigger == CHAOS_TRIGGER_INTERVAL ||
 		                   expectedTrigger == CHAOS_TRIGGER_EXTERNAL;
 		CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, expectedTrigger, "Cross cycles the stored trigger");
-		CTR_TEST_CHECK_EQ(s_drawnRows, timed ? 8 : 7, "the destination layout includes multiplayer options in the same frame");
+		const bool triggers = expectedTrigger != CHAOS_TRIGGER_NONE;
+		const int pickupRows = triggers ? 8 : 5;
+		CTR_TEST_CHECK_EQ(s_drawnRows, timed ? 9 : pickupRows, "the destination layout includes multiplayer options in the same frame");
 		CTR_TEST_CHECK(s_drewInterval == timed, "Interval is present only for timed triggers");
-		CTR_TEST_CHECK(s_drewEffects && s_drewConfirm, "Effects and Confirm remain visible after every trigger change");
+		CTR_TEST_CHECK(s_drewEffects == triggers && s_drewConfirm, "Confirm always remains, and Effects while a trigger can start them");
 		CTR_TEST_CHECK_EQ(sdata->chaosSettings.triggerIntervalSeconds, 25, "hiding Interval never loses its value");
 		if (expectedTrigger == CHAOS_TRIGGER_EXTERNAL)
 		{
@@ -368,7 +370,7 @@ static void TestEffectsCommitAndPageTransitions(void)
 	Frame(BTN_TRIANGLE, 0);
 	CTR_TEST_CHECK(s_drawnTitle == LANG_GetString(LNG_EXPANDED_CHAOS_SETUP_TITLE), "Back draws Settings immediately");
 	CTR_TEST_CHECK_EQ(MM_menuChaosConfig.rowSelected, sdata->chaosMenu.effectsRow, "Back selects the Effects action");
-	CTR_TEST_CHECK_EQ(s_drawnRows, 8, "the return frame contains all multiplayer settings rows");
+	CTR_TEST_CHECK_EQ(s_drawnRows, 9, "the return frame contains all multiplayer settings rows");
 	CTR_TEST_CHECK_EQ(s_returns, 0, "Effects Back stays inside the setup screen");
 	MM_menuChaosConfig.rowSelected = sdata->chaosMenu.numSettings - 1;
 	Frame(BTN_CROSS, 0);
@@ -484,7 +486,7 @@ static void TestResidentRestore(void)
 	CTR_TEST_CHECK(MM_menuChaosConfig.funcPtr == MM_MenuProc_ChaosConfig, "the resident menu retains its input callback");
 	Frame(BTN_TRIANGLE, 0);
 	CTR_TEST_CHECK_EQ(MM_menuChaosConfig.rowSelected, sdata->chaosMenu.effectsRow, "Back uses the saved Effects action position");
-	CTR_TEST_CHECK_EQ(s_drawnRows, 7, "Back resumes the saved multiplayer untimed layout");
+	CTR_TEST_CHECK_EQ(s_drawnRows, 8, "Back resumes the saved multiplayer untimed layout");
 	CTR_TEST_CHECK(!s_drewInterval && s_drewEffects && s_drewConfirm, "the restored row cache agrees with the restored trigger");
 	MM_menuChaosConfig.rowSelected = sdata->chaosMenu.numSettings - 1;
 	Frame(BTN_CROSS, 0);
@@ -804,6 +806,22 @@ static void SelectSetting(enum ChaosSetting setting)
 	CtrTest_Bail("the requested Chaos setting must be visible");
 }
 
+static void TestAlwaysOnSetup(void)
+{
+	CTR_TEST_SECTION("the None trigger hides rows without losing the cursor");
+	EnterSetup();
+	s_tracker.gameMode1 = ARCADE_MODE | MAIN_MENU;
+	MM_ChaosConfig_OpenSession();
+	sdata->chaosSettings.trigger = CHAOS_TRIGGER_RANDOM;
+	SelectSetting(CHAOS_SETTING_TRIGGER);
+	Frame(BTN_LEFT, 0);
+	CTR_TEST_CHECK(sdata->chaosSettings.trigger == CHAOS_TRIGGER_NONE &&
+	               sdata->chaosMenu.visibleSettings[MM_menuChaosConfig.rowSelected] == CHAOS_SETTING_TRIGGER, "the cursor stays on Trigger");
+	CTR_TEST_CHECK(!Chaos_CanConfirm(), "None with nothing on cannot start");
+	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_MIRROR_MIRROR] = true;
+	CTR_TEST_CHECK(Chaos_CanConfirm(), "one effect that stays on is enough");
+}
+
 static void TestPersonalDistributionSetup(void)
 {
 	CTR_TEST_SECTION("session distribution preserves common rules and excludes personal External");
@@ -855,11 +873,11 @@ static void TestPersonalDistributionSetup(void)
 			CTR_TEST_CHECK(memcmp(shared.effects, sdata->chaosSettings.effects, sizeof(shared.effects)) == 0, "changing distribution preserves hidden and visible effect preferences");
 			SelectSetting(CHAOS_SETTING_TRIGGER);
 			Frame(BTN_CROSS, 0);
-			CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, CHAOS_TRIGGER_RANDOM, "Cross wraps past unavailable personal External");
+			CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, CHAOS_TRIGGER_NONE, "Cross steps past unavailable personal External");
 			HoldStep(BTN_LEFT);
-			CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, CHAOS_TRIGGER_RANDOM, "directions preserve the existing confirm-only choice controls");
+			CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, CHAOS_TRIGGER_NONE, "directions preserve the existing confirm-only choice controls");
 			HoldStep(BTN_RIGHT);
-			CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, CHAOS_TRIGGER_RANDOM, "Right cannot select unavailable personal External either");
+			CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, CHAOS_TRIGGER_NONE, "Right cannot select unavailable personal External either");
 			sdata->chaosSettings.trigger = CHAOS_TRIGGER_EXTERNAL;
 			SelectSetting(CHAOS_SETTING_CONFIRM);
 			Frame(BTN_CROSS, 0);
@@ -886,7 +904,7 @@ static void TestPersonalDistributionSetup(void)
 	sdata->chaosSettings.distribution = CHAOS_DISTRIBUTION_PER_PLAYER;
 	s_tracker.numPlyrNextGame = 1;
 	MM_ChaosConfig_OnEnter();
-	CTR_TEST_CHECK_EQ(sdata->chaosMenu.numSettings, 6, "solo Adventure creation omits the multiplayer rows");
+	CTR_TEST_CHECK_EQ(sdata->chaosMenu.numSettings, 7, "solo Adventure creation omits the multiplayer rows");
 	CTR_TEST_CHECK(!Chaos_SettingsArePersonal(), "solo Adventure setup returns to shared distribution");
 	sdata->chaosSettings.trigger = CHAOS_TRIGGER_EXTERNAL;
 	CTR_TEST_CHECK(Chaos_CanConfirm(), "solo Adventure External remains valid after the distribution reset");
@@ -1358,6 +1376,7 @@ int main(void)
 	TestFilteredActiveEffects();
 	TestChaosRaceShortcut();
 	TestSessionSetup();
+	TestAlwaysOnSetup();
 	TestPersonalDistributionSetup();
 	TestAdventureDistributionSetup();
 	TestAdventureHubRules();

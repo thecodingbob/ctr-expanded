@@ -22,7 +22,7 @@ static bool Chaos_BuildCatalogue(char (*catalogue)[NATIVE_CHAOS_CATALOGUE_SIZE])
 	size_t used = 0;
 	memset(*catalogue, 0, sizeof(*catalogue));
 	const struct GameTracker *gGT = sdata->gGT;
-	const bool eligibleRace = gGT != NULL && !gGT->boolDemoMode && !Chaos_UsesPersonalPools() &&
+	const bool eligibleRace = gGT != NULL && settings->trigger != CHAOS_TRIGGER_NONE && !gGT->boolDemoMode && !Chaos_UsesPersonalPools() &&
 	    ChaosGate_IsRaceEligible(gGT->gameMode1 & ~(PAUSE_ALL | LOADING),
 	                             gGT->overlayIndex_Threads, true) && Chaos_HasEnabledPlayer();
 	const int characters = CustomCharacter_RosterCount();

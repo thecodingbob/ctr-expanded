@@ -69,12 +69,13 @@ a Chaos slot reads **Chaos**.
 | --- | --- |
 | **Duration** | How long timed effects last: 5–60 seconds, in 5-second steps. Default: 10 seconds. Instant effects apply once. |
 | **Trigger** | What causes the next activation; see below. Default: Random. |
-| **Interval** | Gap used by Random, Interval and External: 5–120 seconds, in 5-second steps. Default: 10 seconds. Hidden for Pickup. |
+| **Interval** | Gap used by Random, Interval and External: 5–120 seconds, in 5-second steps. Default: 10 seconds. Hidden for Pickup and None. |
 | **Effect Cooldown** | How long an effect stays unavailable after it ends: 0–120 seconds, in 5-second steps. Default: 40 seconds. 0 turns it off. |
 | **Distribution** | Shared or Per player; shown with multiple human players. |
 | **Players** | Choose which human players receive Chaos effects; shown with multiple human players. |
 | **Effects** | Open the list and turn individual effects ON or OFF. All are selected initially. |
-| **Confirm** | Accept these rules. At least one compatible effect and one player must be selected. |
+| **Always On Effects** | Choose effects that stay on for the whole race, and in the Adventure hubs; see below. Default: None. |
+| **Confirm** | Accept these rules. At least one player must be selected, and at least one compatible effect in Effects or Always On Effects. |
 
 ![Chaos setup with Duration, Trigger, Interval, Effects and Confirm](images/chaos-setup.jpg)
 
@@ -85,7 +86,7 @@ effect list to setup. These refer to the game's mapped controller buttons.
 ![Chaos effect selection with individual ON and OFF toggles](images/chaos-effect-selection.jpg)
 
 **Adventure rules are fixed once the file is created.** To play with another trigger,
-duration, interval, distribution or player/effect selection, create another Adventure file.
+duration, interval, distribution, always on effects or player/effect selection, create another Adventure file.
 
 ## Triggers
 
@@ -121,6 +122,32 @@ Requests wait through pauses and Za Warudo's time stop, and can carry over to th
 next race, which starts a new interval from GO. The selected effect uses your chosen
 Duration and must be enabled in the current rules. Setup and a manual submission example are in the
 [external provider guide](CHAOS_EXTERNAL_PROVIDER.md).
+
+### None
+
+Nothing starts during the race, so only the **Always On Effects** are active. Duration, Interval, Effect Cooldown and Effects are hidden.
+
+## Always On Effects
+
+The effects chosen here start at GO and last until each player finishes. They work next to any
+trigger, take none of the four timed slots and have no timer in the race list; pause and choose
+**Chaos Rules** to see them.
+
+The page offers **Mirror, Mirror**, **Grounded**, **Fly Me to the Moon**, **Heavy Metal**,
+**Sunday Driver**, **Gotta Go Fast**, **Fair Mode**, **Big Kart Energy**, **Small Kart Energy**,
+**Hydraulics**, **Classic GTA** and **Director's Cut**. Effects that do not fit the event are left out.
+
+- Turning one on turns off any other that cannot run with it, such as Fly Me to the Moon and
+  Heavy Metal.
+- In the hubs, Classic GTA gives way to the normal camera at the save screen, and Hydraulics
+  only hops while the kart is moving.
+- During the race, a trigger skips an effect that is already always on and any effect that would
+  replace one.
+- Excluded players are not affected. With Per player distribution, every included player gets them.
+- In Adventure they also run in the hubs, except Director's Cut, which needs a race track. Triggers
+  only run in races.
+- An Adventure file stores the choice. In Arcade, VS and Battle it is kept until the game closes
+  or an Adventure file is created or loaded.
 
 ## Effects
 

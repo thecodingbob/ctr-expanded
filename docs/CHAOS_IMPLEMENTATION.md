@@ -200,9 +200,20 @@ tail of the V1 bitset to player options:
 V3 (`format = 0x0343`) shortens the bitset to 10 bytes (80 effect IDs) and stores
 `u8 cooldownSeconds` at `0x10`; the player options keep their V2 offsets.
 
-The writer always uses V3; V1 and V2 are only read, and an older entry becomes V3
-when its slot is next saved. V1 decodes as Shared with all players enabled, ignoring
-its unused tail. V1 and V2 decode with the default 40-second cooldown. Older builds do not recognize V3 Chaos rules. No version changes the retail
+V4 (`format = 0x0443`) matches V3 up to `0x11` and packs the rest:
+
+| Offset | V4 contents |
+|--------|-------------|
+| `0x12` | `u8 disabledPlayerBits`, player 1 in the lowest bit |
+| `0x13` | Three bytes of Always On bits, by position in `s_chaosAlwaysOnEffects` |
+
+Only append to `s_chaosAlwaysOnEffects`; 12 of its 24 positions are used. The None trigger
+is valid in V4 alone.
+
+The writer uses V4 when an effect is always on or the trigger is None, and V3 otherwise, so
+other files stay readable by older builds. V1 and V2 are only read, and an older entry is
+upgraded when its slot is next saved. V1 decodes as Shared with all players enabled, ignoring
+its unused tail. V1 and V2 decode with the default 40-second cooldown. Builds without V3 or V4 support load such a file as Regular. No version changes the retail
 profile, other extension fields or slot offsets.
 
 Effect ID `n` maps to bit `n % 8` of byte `n / 8`, least-significant bit first.
@@ -225,7 +236,7 @@ eight; further clouds then have no rain drops.
 
 `armed` distinguishes Chaos from Regular even with an empty selection. Missing
 or unsupported format tags decode to unarmed, empty settings. Normal save/load
-preserves the selected slot's settings; deleting a slot zeroes them. V1 to V3 are
+preserves the selected slot's settings; deleting a slot zeroes them. V1 to V4 are
 supported. Field/trigger encoding changes or growth beyond V3's 80 effects require a
 new format and migration; `namespace_Memcard.h` assertions pin the layout.
 
@@ -368,6 +379,22 @@ once at the end of the update. Playback performs no
 provider file I/O; external request timing is not recorded.
 Published commands are enabled, ready effects applicable to the current eligible race;
 hubs publish an empty list. Requests are checked again at execution time.
+
+## Always On
+
+`ChaosSettings.alwaysOn` holds the choice; Adventure slots store it in V4.
+The first running update after GO copies the entries that pass `ChaosEffect_CanStayOn`, the event
+filter and `Chaos_IsEffectReady` into `ChaosRuntime.alwaysOn`. They use no activation, slot, timer
+or cooldown; `Chaos_HasActivation` and `Chaos_HasEffectForDriver` report them as active.
+An effect that can stay on must therefore read its state through those queries rather than by
+looping over `pool->active`. `Chaos_IsEffectReady` rejects an effect that is always on or that
+would replace one. `ChaosEffect_Replaces` is the single list of effects that end each other.
+`CHAOS_TRIGGER_NONE` starts nothing.
+
+The Adventure hub sets `hubInitialized` instead of `raceInitialized`. `Chaos_IsRunning` stays
+false there, so triggers, timers, the HUD list and external requests remain race-only;
+`Chaos_RulesApply` covers both and gates the per-driver effects. Swapping hubs keeps the
+runtime, since the karts survive the swap.
 
 ## Effect integration
 

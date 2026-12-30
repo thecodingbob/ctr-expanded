@@ -1140,8 +1140,57 @@ static void TestLocalizedVoiceFallback(void)
 	CTR_TEST_CHECK_EQ(s_testFallbackVoiceID, -1, "a playable PAL event does not start English audio");
 }
 
+static void TestAlwaysOn(void)
+{
+	CTR_TEST_SECTION("Always On effects stop at the finish");
+	SetupRace(CHAOS_TRIGGER_NONE);
+	s_tracker.gameMode1 = ARCADE_MODE;
+	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_MIRROR_MIRROR] = true;
+	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_BIG_KART_ENERGY] = true;
+	Chaos_BeginRace(&s_tracker);
+	Tick(600000);
+	struct Driver *first = s_tracker.drivers[0];
+	struct Driver *second = s_tracker.drivers[1];
+	CTR_TEST_CHECK(Chaos_IsActiveForDriver(CHAOS_EFFECT_MIRROR_MIRROR, first) && second->kartScale == CHAOS_GIANT_SCALE, "every player keeps them all race");
+	CTR_TEST_CHECK(!Chaos_IsEffectReady(CHAOS_EFFECT_SMALL_KART_ENERGY, 0), "a trigger cannot start an effect that would replace one");
+	first->actionsFlagSet |= ACTION_RACE_FINISHED;
+	CTR_TEST_CHECK(!Chaos_IsActiveForDriver(CHAOS_EFFECT_MIRROR_MIRROR, first) && Chaos_IsActiveForDriver(CHAOS_EFFECT_MIRROR_MIRROR, second), "only the finished player is released");
+	Tick(16);
+	CTR_TEST_CHECK(first->kartScale == 1 && second->kartScale == CHAOS_GIANT_SCALE, "and gets the normal kart size back");
+	Chaos_Reset();
+	CTR_TEST_CHECK(second->kartScale == 1 && !Chaos_IsActive(CHAOS_EFFECT_MIRROR_MIRROR), "leaving the race restores everything");
+
+	CTR_TEST_SECTION("in the Adventure hub only Always On effects run");
+	SetupRace(CHAOS_TRIGGER_INTERVAL);
+	s_tracker.gameMode1 = ADVENTURE_MODE | ADVENTURE_ARENA;
+	s_tracker.overlayIndex_Threads = OVERLAY_INDEX_ADV_HUB;
+	s_tracker.numPlyrCurrGame = 1;
+	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_BIG_KART_ENERGY] = true;
+	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_DIRECTORS_CUT] = true;
+	s_tracker.overlayIndex_Threads = OVERLAY_INDEX_PODIUMS;
+	Chaos_BeginRace(&s_tracker);
+	Tick(16);
+	first = s_tracker.drivers[0];
+	CTR_TEST_CHECK(first->kartScale != CHAOS_GIANT_SCALE, "the podium after a win plays by ordinary rules");
+	s_tracker.overlayIndex_Threads = OVERLAY_INDEX_ADV_HUB;
+	Tick(600000);
+	CTR_TEST_CHECK(first->kartScale == CHAOS_GIANT_SCALE && sdata->chaosRuntime.players[0].numActive == 0, "triggers stay in the races");
+	CTR_TEST_CHECK(!Chaos_IsActiveForDriver(CHAOS_EFFECT_DIRECTORS_CUT, first), "Director's Cut needs a race track");
+	s_tracker.gameMode1 |= GAME_CUTSCENE;
+	CTR_TEST_CHECK(!Chaos_IsActiveForDriver(CHAOS_EFFECT_BIG_KART_ENERGY, first), "a hub cutscene plays by ordinary rules");
+	Chaos_Reset();
+	CTR_TEST_CHECK(first->kartScale == 1, "leaving the hub restores the kart size");
+	s_tracker.gameMode1 = ADVENTURE_MODE | ADVENTURE_ARENA;
+	sdata->chaosSettings.armed = false;
+	Chaos_BeginRace(&s_tracker);
+	Tick(16);
+	CTR_TEST_CHECK(!Chaos_IsActiveForDriver(CHAOS_EFFECT_BIG_KART_ENERGY, first), "a Regular file keeps an ordinary hub");
+	Chaos_Reset();
+}
+
 int main(void)
 {
+	TestAlwaysOn();
 	TestSessionModes();
 	TestFourPlayerHudReservations();
 	TestLocalizedVoiceFallback();

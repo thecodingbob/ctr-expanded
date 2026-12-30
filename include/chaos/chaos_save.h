@@ -3,10 +3,12 @@
 
 #include <namespace_Memcard.h>
 
+CTR_STATIC_ASSERT((int)CHAOS_ALWAYS_ON_EFFECT_COUNT <= (int)CHAOS_SAVE_ALWAYS_ON_CAPACITY);
+
 static inline bool ChaosSave_IsSupported(const struct ChaosSettingsSaved *saved)
 {
 	return saved->format == CHAOS_SAVE_FORMAT_V1 || saved->format == CHAOS_SAVE_FORMAT_V2 ||
-	       saved->format == CHAOS_SAVE_FORMAT_V3;
+	       saved->format == CHAOS_SAVE_FORMAT_V3 || saved->format == CHAOS_SAVE_FORMAT_V4;
 }
 
 static inline bool ChaosSave_IsArmed(const struct ChaosSettingsSaved *saved)
@@ -24,11 +26,12 @@ static inline void ChaosSave_Decode(const struct ChaosSettingsSaved *saved, stru
 
 	settings->durationSeconds = saved->durationSeconds;
 	settings->triggerIntervalSeconds = saved->triggerIntervalSeconds;
-	settings->trigger = saved->trigger < CHAOS_TRIGGER_COUNT ? saved->trigger : CHAOS_TRIGGER_RANDOM;
+	const int triggerCount = saved->format == CHAOS_SAVE_FORMAT_V4 ? CHAOS_TRIGGER_COUNT : CHAOS_TRIGGER_NONE;
+	settings->trigger = saved->trigger < triggerCount ? saved->trigger : CHAOS_TRIGGER_RANDOM;
 	settings->armed = ChaosSave_IsArmed(saved);
 	settings->cooldownSeconds = CHAOS_COOLDOWN_DEFAULT_SECONDS;
 	int effectCapacity = CHAOS_SAVE_EFFECT_CAPACITY;
-	if (saved->format == CHAOS_SAVE_FORMAT_V3)
+	if (saved->format == CHAOS_SAVE_FORMAT_V3 || saved->format == CHAOS_SAVE_FORMAT_V4)
 	{
 		settings->cooldownSeconds = saved->v3.cooldownSeconds;
 		// The bytes past the V3 bitset hold options, not effects.
@@ -46,9 +49,26 @@ static inline void ChaosSave_Decode(const struct ChaosSettingsSaved *saved, stru
 		                             ? saved->v2.distribution : CHAOS_DISTRIBUTION_SHARED;
 		for (int player = 0; player < CHAOS_MAX_HUMAN_PLAYERS; player++)
 		{
-			settings->disabledPlayers[player] = saved->v2.disabledPlayers[player] != 0;
+			settings->disabledPlayers[player] = saved->format == CHAOS_SAVE_FORMAT_V4
+			                                        ? (saved->v4.disabledPlayerBits & (1u << player)) != 0
+			                                        : saved->v2.disabledPlayers[player] != 0;
 		}
 	}
+	for (int i = 0; saved->format == CHAOS_SAVE_FORMAT_V4 && i < CHAOS_ALWAYS_ON_EFFECT_COUNT; i++)
+	{
+		settings->alwaysOn[s_chaosAlwaysOnEffects[i]] = (saved->v4.alwaysOnBits[i / 8] & (1u << (i % 8))) != 0;
+	}
+}
+
+// Only these need V4. Other files stay V3, which older builds can read.
+static inline bool ChaosSave_UsesAlwaysOn(const struct ChaosSettings *settings)
+{
+	bool used = settings->trigger == CHAOS_TRIGGER_NONE;
+	for (int i = 0; i < CHAOS_ALWAYS_ON_EFFECT_COUNT; i++)
+	{
+		used |= settings->alwaysOn[s_chaosAlwaysOnEffects[i]];
+	}
+	return used && settings->armed;
 }
 
 static inline void ChaosSave_Encode(const struct ChaosSettings *settings, struct ChaosSettingsSaved *saved)
@@ -69,6 +89,19 @@ static inline void ChaosSave_Encode(const struct ChaosSettings *settings, struct
 	}
 	saved->v3.cooldownSeconds = settings->cooldownSeconds;
 	saved->v3.distribution = settings->distribution;
+	if (ChaosSave_UsesAlwaysOn(settings))
+	{
+		saved->format = CHAOS_SAVE_FORMAT_V4;
+		for (int player = 0; player < CHAOS_MAX_HUMAN_PLAYERS; player++)
+		{
+			saved->v4.disabledPlayerBits |= (u8)(settings->disabledPlayers[player] << player);
+		}
+		for (int i = 0; i < CHAOS_ALWAYS_ON_EFFECT_COUNT; i++)
+		{
+			saved->v4.alwaysOnBits[i / 8] |= (u8)(settings->alwaysOn[s_chaosAlwaysOnEffects[i]] << (i % 8));
+		}
+		return;
+	}
 	for (int player = 0; player < CHAOS_MAX_HUMAN_PLAYERS; player++)
 	{
 		saved->v3.disabledPlayers[player] = settings->disabledPlayers[player];

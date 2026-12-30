@@ -74,12 +74,20 @@ static bool Chaos_TopDownHidesInstance(const struct Driver *driver, const struct
 	return nearestDepth < (pushBuffer->pos.y - ceiling) * 4;
 }
 
+// The hub's save screen puts the driver on an empty thread until its camera has returned.
+static bool Chaos_IsAtSaveScreen(const struct GameTracker *tracker, const struct Driver *driver)
+{
+	return (tracker->gameMode1 & ADVENTURE_ARENA) != 0 && driver != NULL && driver->instSelf != NULL &&
+	       driver->instSelf->thread != NULL && driver->instSelf->thread->funcThTick == VehBirth_NullThread;
+}
+
 static const struct Driver *Chaos_TopDownDriver(const struct PushBuffer *pushBuffer)
 {
 	const struct GameTracker *tracker = sdata->gGT;
-	if (pushBuffer == NULL || !sdata->chaosRuntime.raceInitialized || !sdata->chaosSettings.armed ||
-	    !ChaosGate_IsRaceEligible(tracker->gameMode1 & ~PAUSE_ALL, tracker->overlayIndex_Threads,
-	                             tracker->trafficLightsTimer < 1))
+	const bool raceView = sdata->chaosRuntime.raceInitialized && sdata->chaosSettings.armed &&
+	                      ChaosGate_IsRaceEligible(tracker->gameMode1 & ~PAUSE_ALL, tracker->overlayIndex_Threads,
+	                                               tracker->trafficLightsTimer < 1);
+	if (pushBuffer == NULL || (!raceView && !Chaos_IsHubView(tracker)))
 	{
 		return NULL;
 	}
@@ -96,6 +104,10 @@ static const struct Driver *Chaos_TopDownDriver(const struct PushBuffer *pushBuf
 		return NULL;
 	}
 	const struct Driver *driver = camera->driverToFollow;
+	if (Chaos_IsAtSaveScreen(tracker, driver))
+	{
+		return NULL;
+	}
 	return Chaos_HasEffectForDriver(CHAOS_EFFECT_CLASSIC_GTA, driver) && (driver->actionsFlagSet & ACTION_BOT) == 0 ? driver : NULL;
 }
 

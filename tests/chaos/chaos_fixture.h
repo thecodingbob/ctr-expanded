@@ -72,6 +72,7 @@ void *MEMPACK_AllocMem(s32 size, const char *name)
 	return memory;
 }
 
+void VehBirth_NullThread(struct Thread *t) { (void)t; }
 void RB_GenericMine_ThTick(struct Thread *thread) { (void)thread; }
 void RB_MovingExplosive_ThTick(struct Thread *thread) { (void)thread; }
 void RB_Warpball_ThTick(struct Thread *thread) { (void)thread; }

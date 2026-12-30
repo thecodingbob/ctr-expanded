@@ -85,7 +85,7 @@ static void CheckSelectedPlayerTriggers(int mode)
 {
 	for (int distribution = 0; distribution < CHAOS_DISTRIBUTION_COUNT; distribution++)
 	{
-		for (int trigger = 0; trigger < CHAOS_TRIGGER_COUNT; trigger++)
+		for (int trigger = 0; trigger < CHAOS_TRIGGER_NONE; trigger++)
 		{
 			if (distribution == CHAOS_DISTRIBUTION_PER_PLAYER && trigger == CHAOS_TRIGGER_EXTERNAL)
 			{

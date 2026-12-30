@@ -22,6 +22,7 @@ enum
 	CHAOS_SUPER_SPEED_MULTIPLIER = 2,
 	CHAOS_SMALL_SPEED_PERCENT = 70,
 	CHAOS_GIANT_SPEED_PERCENT = 130,
+	CHAOS_PARKED_SPEED = 0x100,
 };
 
 static int Chaos_LowGravity(int gravity)
@@ -341,7 +342,7 @@ void Chaos_OnTurboPadContact(struct Driver *driver, bool touching)
 	}
 }
 
-static u32 Chaos_ApplyPlayerDriver(int player, struct Driver *driver, u32 actions)
+static void Chaos_ApplyPlayerDriver(int player, struct Driver *driver)
 {
 	const struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
 	for (int i = 0; i < pool->numActive; i++)
@@ -351,19 +352,7 @@ static u32 Chaos_ApplyPlayerDriver(int player, struct Driver *driver, u32 action
 		{
 			continue;
 		}
-		if (effect == CHAOS_EFFECT_GROUNDED)
-		{
-			actions = Chaos_PreventHopping(driver, actions);
-		}
-		else if (effect == CHAOS_EFFECT_HYDRAULICS)
-		{
-			if ((driver->kartState == KS_NORMAL || driver->kartState == KS_DRIFTING || driver->kartState == KS_ANTIVSHIFT) &&
-			    driver->rainCloudEffect != RAIN_CLOUD_EFFECT_JUMP_LOCKOUT)
-			{
-				Chaos_RequestHop(driver);
-			}
-		}
-		else if (effect == CHAOS_EFFECT_BOTTOMLESS_BAG && driver->heldItemID == HELD_ITEM_NONE)
+		if (effect == CHAOS_EFFECT_BOTTOMLESS_BAG && driver->heldItemID == HELD_ITEM_NONE)
 		{
 			VehPhysProc_StartItemRoulette(driver);
 		}
@@ -376,18 +365,33 @@ static u32 Chaos_ApplyPlayerDriver(int player, struct Driver *driver, u32 action
 			Chaos_TickWumpaDrain(pool->active[i].elapsedMS, driver);
 		}
 	}
-	return actions;
+}
+
+// The hub's save screen only opens for a kart that stands still, so it must not hop there.
+static bool Chaos_IsParkedInHub(const struct Driver *driver)
+{
+	return (sdata->gGT->gameMode1 & ADVENTURE_ARENA) != 0 && abs(driver->speedApprox) < CHAOS_PARKED_SPEED;
 }
 
 u32 Chaos_ApplyDriver(struct Driver *driver, u32 actions)
 {
-	if (!Chaos_IsRunning(sdata->gGT))
+	if (!Chaos_RulesApply(sdata->gGT))
 	{
 		return actions;
 	}
+	if (Chaos_IsActiveForDriver(CHAOS_EFFECT_GROUNDED, driver))
+	{
+		actions = Chaos_PreventHopping(driver, actions);
+	}
+	else if (Chaos_IsActiveForDriver(CHAOS_EFFECT_HYDRAULICS, driver) && !Chaos_IsParkedInHub(driver) &&
+	         (driver->kartState == KS_NORMAL || driver->kartState == KS_DRIFTING || driver->kartState == KS_ANTIVSHIFT) &&
+	         driver->rainCloudEffect != RAIN_CLOUD_EFFECT_JUMP_LOCKOUT)
+	{
+		Chaos_RequestHop(driver);
+	}
 	for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
 	{
-		actions = Chaos_ApplyPlayerDriver(player, driver, actions);
+		Chaos_ApplyPlayerDriver(player, driver);
 	}
 	return actions;
 }

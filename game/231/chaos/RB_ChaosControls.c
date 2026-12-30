@@ -154,11 +154,7 @@ static void Chaos_ApplyPlayerInputRules(int player, const struct Driver *driver,
 		{
 			continue;
 		}
-		if (effect == CHAOS_EFFECT_MIRROR_MIRROR)
-		{
-			pad->stickLX = Chaos_InvertSteering(pad);
-		}
-		else if (effect == CHAOS_EFFECT_TOTALLY_SOBER)
+		if (effect == CHAOS_EFFECT_TOTALLY_SOBER)
 		{
 			pad->stickLX = Chaos_WobbleSteering(&pool->active[i], pad);
 		}
@@ -208,7 +204,7 @@ static void Chaos_DropHeldItem(const struct Driver *driver, struct GamepadBuffer
 
 void Chaos_ApplyInputRules(const struct Driver *driver, struct GamepadBuffer *pad)
 {
-	if (!Chaos_IsRunning(sdata->gGT))
+	if (!Chaos_RulesApply(sdata->gGT))
 	{
 		return;
 	}
@@ -217,6 +213,10 @@ void Chaos_ApplyInputRules(const struct Driver *driver, struct GamepadBuffer *pa
 	    driver->driverID < (int)len(sdata->chaosRuntime.controls))
 	{
 		Chaos_RemapControls(&sdata->chaosRuntime.controls[driver->driverID], pad);
+	}
+	if (Chaos_IsActiveForDriver(CHAOS_EFFECT_MIRROR_MIRROR, driver))
+	{
+		pad->stickLX = Chaos_InvertSteering(pad);
 	}
 	for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
 	{

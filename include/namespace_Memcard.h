@@ -649,6 +649,8 @@ enum ChaosTrigger
 	CHAOS_TRIGGER_PICKUP = 1,
 	CHAOS_TRIGGER_INTERVAL = 2,
 	CHAOS_TRIGGER_EXTERNAL = 3,
+	// Only the effects that are always on. Saved from V4 on.
+	CHAOS_TRIGGER_NONE = 4,
 	CHAOS_TRIGGER_COUNT,
 };
 
@@ -675,6 +677,7 @@ struct ChaosSettings
 	u8 trigger;                       // enum ChaosTrigger
 	u8 enabledCount;                  // how many entries below are on
 	bool effects[CHAOS_EFFECT_COUNT]; // one entry per effect, in enum order
+	bool alwaysOn[CHAOS_EFFECT_COUNT]; // on for the whole race, and in the Adventure hub
 	bool armed;
 	u8 distribution;                  // enum ChaosDistribution
 	u8 cooldownSeconds;               // zero disables cooldowns
@@ -691,13 +694,17 @@ enum ChaosSaveConstants
 	// V3 gives up one more bitset byte to the cooldown.
 	CHAOS_SAVE_V3_EFFECT_BYTES = CHAOS_SAVE_V2_EFFECT_BYTES - 1,
 	CHAOS_SAVE_V3_EFFECT_CAPACITY = CHAOS_SAVE_V3_EFFECT_BYTES * 8,
+	// V4 packs the player options to make room for the Always On effects.
+	CHAOS_SAVE_ALWAYS_ON_BYTES = CHAOS_MAX_HUMAN_PLAYERS - 1,
+	CHAOS_SAVE_ALWAYS_ON_CAPACITY = CHAOS_SAVE_ALWAYS_ON_BYTES * 8,
 	// Low byte identifies Chaos ('C'); high byte is the format version.
 	CHAOS_SAVE_FORMAT_V1 = 0x0143,
 	CHAOS_SAVE_FORMAT_V2 = 0x0243,
 	CHAOS_SAVE_FORMAT_V3 = 0x0343,
+	CHAOS_SAVE_FORMAT_V4 = 0x0443,
 };
 
-// Fixed 24-byte disk entry. V2 and V3 interpret the tail as options.
+// Fixed 24-byte disk entry. V2 to V4 interpret the tail as options.
 struct ChaosSettingsSaved
 {
 	u16 durationSeconds;
@@ -713,7 +720,7 @@ struct ChaosSettingsSaved
 			u8 distribution;
 			u8 disabledPlayers[CHAOS_MAX_HUMAN_PLAYERS];
 		} v2;
-		// Written format; the player options keep their V2 offsets.
+		// Written without Always On; the player options keep their V2 offsets.
 		struct
 		{
 			u8 effectBits[CHAOS_SAVE_V3_EFFECT_BYTES];
@@ -721,6 +728,15 @@ struct ChaosSettingsSaved
 			u8 distribution;
 			u8 disabledPlayers[CHAOS_MAX_HUMAN_PLAYERS];
 		} v3;
+		// Written with Always On; matches V3 up to the player options.
+		struct
+		{
+			u8 effectBits[CHAOS_SAVE_V3_EFFECT_BYTES];
+			u8 cooldownSeconds;
+			u8 distribution;
+			u8 disabledPlayerBits;
+			u8 alwaysOnBits[CHAOS_SAVE_ALWAYS_ON_BYTES];
+		} v4;
 	};
 	u16 format;
 };
@@ -783,6 +799,10 @@ CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, v2.disabledPlayers) == 0x1
 CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, v3.cooldownSeconds) == 0x10);
 CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, v3.distribution) == 0x11);
 CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, v3.disabledPlayers) == 0x12);
+CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, v4.cooldownSeconds) == 0x10);
+CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, v4.distribution) == 0x11);
+CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, v4.disabledPlayerBits) == 0x12);
+CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, v4.alwaysOnBits) == 0x13);
 CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, format) == 0x16);
 CTR_STATIC_ASSERT(sizeof(struct ChaosSettingsSaved) == 0x18);
 CTR_STATIC_ASSERT(OFFSETOF(struct MemcardExtension, chaos) == 0x10);

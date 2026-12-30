@@ -189,6 +189,77 @@ static inline bool ChaosEffect_IsInstant(ChaosEffectId id)
 	       id == CHAOS_EFFECT_SHUFFLE_HAPPENS || id == CHAOS_EFFECT_WRONG_ORCHESTRA;
 }
 
+// Effects that make sense for a whole race. The rest are instant, change something
+// once, or wear thin when they never stop. Files store the position in this list, so only
+// append to it.
+static const ChaosEffectId s_chaosAlwaysOnEffects[] = {
+	CHAOS_EFFECT_MIRROR_MIRROR,   CHAOS_EFFECT_GROUNDED,         CHAOS_EFFECT_FLY_ME_TO_THE_MOON,
+	CHAOS_EFFECT_HEAVY_METAL,     CHAOS_EFFECT_SUNDAY_DRIVER,    CHAOS_EFFECT_GOTTA_GO_FAST,
+	CHAOS_EFFECT_FAIR_MODE,       CHAOS_EFFECT_BIG_KART_ENERGY,  CHAOS_EFFECT_SMALL_KART_ENERGY,
+	CHAOS_EFFECT_HYDRAULICS,      CHAOS_EFFECT_CLASSIC_GTA,      CHAOS_EFFECT_DIRECTORS_CUT,
+};
+
+enum
+{
+	CHAOS_ALWAYS_ON_EFFECT_COUNT = sizeof(s_chaosAlwaysOnEffects) / sizeof(s_chaosAlwaysOnEffects[0]),
+};
+
+static inline bool ChaosEffect_CanStayOn(ChaosEffectId id)
+{
+	for (int i = 0; i < CHAOS_ALWAYS_ON_EFFECT_COUNT; i++)
+	{
+		if (id == s_chaosAlwaysOnEffects[i])
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+// Whether starting one effect ends the other.
+static inline bool ChaosEffect_Replaces(ChaosEffectId starting, ChaosEffectId running)
+{
+	static const ChaosEffectId opposites[][2] = {
+		{CHAOS_EFFECT_MIRROR_MIRROR, CHAOS_EFFECT_TOTALLY_SOBER},
+		{CHAOS_EFFECT_FLY_ME_TO_THE_MOON, CHAOS_EFFECT_HEAVY_METAL},
+		{CHAOS_EFFECT_SUNDAY_DRIVER, CHAOS_EFFECT_GOTTA_GO_FAST},
+		{CHAOS_EFFECT_HOLE_IN_THE_TANK, CHAOS_EFFECT_TOO_BOOSTED_TO_FAIL},
+		{CHAOS_EFFECT_THIS_IS_FIRE, CHAOS_EFFECT_BROWN_FIRE},
+		{CHAOS_EFFECT_GROUNDED, CHAOS_EFFECT_HYDRAULICS},
+		{CHAOS_EFFECT_BIG_KART_ENERGY, CHAOS_EFFECT_SMALL_KART_ENERGY},
+		{CHAOS_EFFECT_ARENA_CHAMPIONS, CHAOS_EFFECT_ARENA_CHUMPS},
+		{CHAOS_EFFECT_ZA_WARUDO, CHAOS_EFFECT_KING_CRIMSON},
+		{CHAOS_EFFECT_FAIR_MODE, CHAOS_EFFECT_BOTTOMLESS_BAG},
+		{CHAOS_EFFECT_CLASSIC_GTA, CHAOS_EFFECT_DIRECTORS_CUT},
+		// Drifting starts with a hop, which Grounded removes.
+		{CHAOS_EFFECT_GROUNDED, CHAOS_EFFECT_WRONG_KART_GAME},
+	};
+	// These remove a restriction; the reverse is not a conflict.
+	static const ChaosEffectId oneWay[][2] = {
+		{CHAOS_EFFECT_RESERVE_INJECTION, CHAOS_EFFECT_HOLE_IN_THE_TANK},
+		{CHAOS_EFFECT_USE_THIS, CHAOS_EFFECT_FAIR_MODE},
+		{CHAOS_EFFECT_GHOSTING, CHAOS_EFFECT_VACUUM_CLEANER},
+		{CHAOS_EFFECT_MY_PLANET_NEEDS_ME, CHAOS_EFFECT_GROUNDED},
+		{CHAOS_EFFECT_MY_PLANET_NEEDS_ME, CHAOS_EFFECT_HYDRAULICS},
+	};
+	for (size_t i = 0; i < sizeof(opposites) / sizeof(opposites[0]); i++)
+	{
+		if ((starting == opposites[i][0] && running == opposites[i][1]) ||
+		    (starting == opposites[i][1] && running == opposites[i][0]))
+		{
+			return true;
+		}
+	}
+	for (size_t i = 0; i < sizeof(oneWay) / sizeof(oneWay[0]); i++)
+	{
+		if (starting == oneWay[i][0] && running == oneWay[i][1])
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 static inline const ChaosEffectDef *ChaosEffect_Def(ChaosEffectId id)
 {
 	if ((id < 0) || (id >= CHAOS_EFFECT_COUNT) || g_chaosEffectDefs[id].slug == NULL)

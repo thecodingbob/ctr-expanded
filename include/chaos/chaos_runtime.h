@@ -137,6 +137,11 @@ struct ChaosRuntime
 	// Bot and world effects reach every pool, so their cooldowns are shared.
 	s32 globalEffectCooldownMS[CHAOS_EFFECT_COUNT];
 	bool raceInitialized;
+	// Set instead of raceInitialized in the Adventure hub, where only Always On runs.
+	bool hubInitialized;
+	// The settings' choices that fit this race or hub, from GO until it unloads.
+	bool alwaysOnStarted;
+	bool alwaysOn[CHAOS_EFFECT_COUNT];
 	bool touchingTurboPad[CHAOS_MAX_HUMAN_PLAYERS];
 	// Outlasts Ghosting while the kart is still inside something.
 	bool ghost[CHAOS_MAX_HUMAN_PLAYERS];
