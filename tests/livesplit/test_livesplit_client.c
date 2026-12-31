@@ -32,9 +32,9 @@ static void Listen(void)
 	listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
 #if !defined(_WIN32)
 	// Docker 29.4.2 refuses sockets to 32-bit programs.
-	if (listener == LIVESPLIT_NO_SOCKET && errno == EPERM)
+	if (listener == LIVESPLIT_NO_SOCKET && errno == ENOSYS)
 	{
-		printf("skipped: sockets are not permitted here\n");
+		printf("skipped: no sockets here\n");
 		exit(EXIT_SKIPPED);
 	}
 #endif
