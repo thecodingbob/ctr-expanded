@@ -3,8 +3,10 @@
 // Included whole for the socket names, so the server side needs no second set.
 #include <platform/livesplit/native_livesplit_client.c>
 #include <SDL3/SDL_timer.h>
+#include <stdlib.h>
 
-enum { WAIT_STEPS = 500, BUFFER_SIZE = 256 };
+// EXIT_SKIPPED matches SKIP_RETURN_CODE in tests/CMakeLists.txt.
+enum { WAIT_STEPS = 500, BUFFER_SIZE = 256, EXIT_SKIPPED = 77 };
 
 static LiveSplitSocket listener;
 static uint16_t port;
@@ -28,6 +30,14 @@ static void Listen(void)
 #endif
 	const int reuse = 1;
 	listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+#if !defined(_WIN32)
+	// Docker 29.4.2 refuses sockets to 32-bit programs.
+	if (listener == LIVESPLIT_NO_SOCKET && errno == EPERM)
+	{
+		printf("skipped: sockets are not permitted here\n");
+		exit(EXIT_SKIPPED);
+	}
+#endif
 	setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, (const char *)&reuse, sizeof(reuse));
 	if (bind(listener, &address.any, sizeof(address.in)) != 0 || listen(listener, 1) != 0 ||
 	    getsockname(listener, &address.any, &length) != 0)

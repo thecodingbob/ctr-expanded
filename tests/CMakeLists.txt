@@ -102,6 +102,7 @@ ctr_add_test_suite(test_end_tick SOURCES test_end_tick.c)
 ctr_add_test_suite(test_autosave SOURCES test_autosave.c)
 ctr_add_test_suite(test_livesplit SOURCES livesplit/test_livesplit.c)
 ctr_add_test_suite(test_livesplit_client SOURCES livesplit/test_livesplit_client.c)
+set_tests_properties(test_livesplit_client PROPERTIES SKIP_RETURN_CODE 77)
 if(NOT WIN32)
     # Windows linkers require the unused menu drawing symbols in this fixture.
     ctr_add_test_suite(test_autosave_card SOURCES test_autosave_card.c LIBRARIES SDL3::SDL3)
