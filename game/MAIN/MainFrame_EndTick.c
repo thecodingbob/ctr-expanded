@@ -1,4 +1,5 @@
 #include <common.h>
+#include "MainRaceSystems.h"
 #include "../Autosave.h"
 #include <platform.h>
 #include <platform/native_perf.h>
@@ -101,8 +102,47 @@ static void MainFrame_AdvanceRace(struct GameTracker *game, const struct Gamepad
 	}
 }
 
+static void MainFrame_AdvanceHubTransition(struct GameTracker *game)
+{
+	enum
+	{
+		HUB_OVERLAY_LOAD_TICK = 1,
+		HUB_FADE_FULL = 0x1000,
+		HUB_FADE_STEP = 0x2aa,
+	};
+
+	// A prize can reach the HUD before the boss scene gives control back.
+	if (game->overlayTransition == 0 || (game->gameMode1 & ADVENTURE_ARENA) == 0 ||
+	    (game->hudFlags & HUD_FLAG_RACE_HUD) == 0 ||
+	    ((game->gameMode1 & PAUSE_ALL) != 0 && g_config.livePauseBackground))
+	{
+		return;
+	}
+	if (game->overlayTransition > HUB_OVERLAY_LOAD_TICK)
+	{
+		game->overlayTransition--;
+		if (game->overlayTransition != HUB_OVERLAY_LOAD_TICK)
+		{
+			return;
+		}
+		LOAD_OvrThreads(OVERLAY_INDEX_ADV_HUB);
+	}
+	if (!LOAD_IsOpen_AdvHub())
+	{
+		return;
+	}
+
+	game->overlayTransition = 0;
+	INSTANCE_LevDelayedLInBs(game->level1->ptrInstDefs, game->level1->numInstances);
+	game->gameMode2 &= ~NO_LEV_INSTANCE;
+	Main_BeginHubSystems(game);
+	game->pushBuffer_UI.fadeFromBlack_desiredResult = HUB_FADE_FULL;
+	game->pushBuffer_UI.fade_step = HUB_FADE_STEP;
+}
+
 void MainFrame_EndTick(struct GameTracker *game, struct GamepadSystem *pads)
 {
+	MainFrame_AdvanceHubTransition(game);
 	game->vSync_between_drawSync = 0;
 	Platform_BeginFrame();
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_RENDER_FRAME);

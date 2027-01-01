@@ -382,19 +382,20 @@ hubs publish an empty list. Requests are checked again at execution time.
 
 ## Always On
 
-`ChaosSettings.alwaysOn` holds the choice; Adventure slots store it in V4.
-The first running update after GO copies the entries that pass `ChaosEffect_CanStayOn`, the event
-filter and `Chaos_IsEffectReady` into `ChaosRuntime.alwaysOn`. They use no activation, slot, timer
-or cooldown; `Chaos_HasActivation` and `Chaos_HasEffectForDriver` report them as active.
-An effect that can stay on must therefore read its state through those queries rather than by
-looping over `pool->active`. `Chaos_IsEffectReady` rejects an effect that is always on or that
-would replace one. `ChaosEffect_Replaces` is the single list of effects that end each other.
+`ChaosSettings.alwaysOn` holds the choice. Adventure slots store it in V4.
+`Chaos_BeginRace` calls `Chaos_StartAlwaysOn` before the countdown. It copies the entries that
+pass `ChaosEffect_CanStayOn`, the event filter and `Chaos_CanStartEffect` into
+`ChaosRuntime.alwaysOn` and applies one-off changes such as kart size. GO still gates race
+updates. Permanent effects use no timed slots or cooldowns. `Chaos_HasActivation` and
+`Chaos_HasEffectForDriver` include them. For timed effects, `Chaos_IsEffectReady` also checks
+`ChaosSettings.blockedByAlwaysOn` for duplicates and replacements.
 `CHAOS_TRIGGER_NONE` starts nothing.
 
-The Adventure hub sets `hubInitialized` instead of `raceInitialized`. `Chaos_IsRunning` stays
-false there, so triggers, timers, the HUD list and external requests remain race-only;
-`Chaos_RulesApply` covers both and gates the per-driver effects. Swapping hubs keeps the
-runtime, since the karts survive the swap.
+`Chaos_BeginHub` starts permanent effects on direct hub entry or when overlay 232 takes
+over after the podium. It sets `hubInitialized` and leaves `Chaos_IsRunning` false, keeping
+triggers, timers, the HUD list and external requests race-only. `Chaos_RulesApply` gates
+per-driver effects in both modes. Swapping hubs keeps the runtime because the karts survive
+the swap.
 
 ## Effect integration
 

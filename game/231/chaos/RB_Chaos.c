@@ -391,6 +391,38 @@ static bool Chaos_EffectFitsRace(const struct GameTracker *gGT, ChaosEffectId ef
 	return ChaosEvent_EffectFits(effect, gGT->gameMode1, gGT->numPlyrCurrGame, gGT->numBotsNextGame, CustomCharacter_RosterCount());
 }
 
+static void Chaos_StartAlwaysOn(const struct GameTracker *gGT)
+{
+	struct ChaosRuntime *runtime = &sdata->chaosRuntime;
+	const int characters = CustomCharacter_RosterCount();
+	for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)
+	{
+		const struct ChaosActivation activation = {.effect = (ChaosEffectId)id};
+		if (!sdata->chaosSettings.alwaysOn[id] || !ChaosEffect_CanStayOn(activation.effect) ||
+		    !Chaos_CanStartEffect(activation.effect, 0) ||
+		    !ChaosEvent_EffectFits(activation.effect, gGT->gameMode1, gGT->numPlyrCurrGame, gGT->numBotsNextGame, characters))
+		{
+			continue;
+		}
+		runtime->alwaysOn[id] = true;
+		for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
+		{
+			Chaos_ApplyOneOff(&activation, player);
+		}
+	}
+}
+
+void Chaos_BeginHub(const struct GameTracker *gGT)
+{
+	if (!sdata->chaosSettings.armed || gGT->boolDemoMode ||
+	    !ChaosGate_IsHubEligible(gGT->gameMode1 & ~(PAUSE_ALL | LOADING), gGT->overlayIndex_Threads))
+	{
+		return;
+	}
+	sdata->chaosRuntime.hubInitialized = true;
+	Chaos_StartAlwaysOn(gGT);
+}
+
 void Chaos_BeginRace(struct GameTracker *gGT)
 {
 	Chaos_Reset();
@@ -406,13 +438,10 @@ void Chaos_BeginRace(struct GameTracker *gGT)
 	Chaos_PublishEffects();
 	if (!eligible)
 	{
-		// A won race returns to the podium first. The hub follows without another start,
-		// so the overlay is left to the checks that run each frame.
-		sdata->chaosRuntime.hubInitialized = settings->armed && (gGT->gameMode1 & ADVENTURE_MODE) != 0 &&
-		    (gGT->gameMode1 & ADVENTURE_ARENA) != 0;
 		return;
 	}
 	sdata->chaosRuntime.raceInitialized = true;
+	Chaos_StartAlwaysOn(gGT);
 	if (sdata->chaosSettings.effects[CHAOS_EFFECT_TILT_PANIC] || sdata->chaosSettings.effects[CHAOS_EFFECT_SHUFFLE_HAPPENS] ||
 	    sdata->chaosSettings.effects[CHAOS_EFFECT_WRONG_ORCHESTRA] || sdata->chaosSettings.effects[CHAOS_EFFECT_EARLY_VERDICT])
 	{
@@ -732,42 +761,9 @@ static void Chaos_TickCooldowns(s32 elapsedMS)
 	}
 }
 
-static void Chaos_StartAlwaysOn(const struct GameTracker *gGT)
-{
-	struct ChaosRuntime *runtime = &sdata->chaosRuntime;
-	if (runtime->alwaysOnStarted)
-	{
-		return;
-	}
-	runtime->alwaysOnStarted = true;
-	const int characters = CustomCharacter_RosterCount();
-	for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)
-	{
-		const struct ChaosActivation activation = {.effect = (ChaosEffectId)id};
-		if (!sdata->chaosSettings.alwaysOn[id] || !ChaosEffect_CanStayOn(activation.effect) ||
-		    !Chaos_CanStartEffect(activation.effect, 0) ||
-		    !ChaosEvent_EffectFits(activation.effect, gGT->gameMode1, gGT->numPlyrCurrGame, gGT->numBotsNextGame, characters))
-		{
-			continue;
-		}
-		runtime->alwaysOn[id] = true;
-		for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
-		{
-			Chaos_ApplyOneOff(&activation, player);
-		}
-		Chaos_MarkExternalEffectsDirty();
-	}
-}
-
 void Chaos_Update(struct GameTracker *gGT)
 {
-	if (!Chaos_RulesApply(gGT) || gGT->elapsedTimeMS <= 0)
-	{
-		return;
-	}
-	Chaos_StartAlwaysOn(gGT);
-	// Triggers, timers and cooldowns belong to races.
-	if (!Chaos_IsRunning(gGT))
+	if (!Chaos_IsRunning(gGT) || gGT->elapsedTimeMS <= 0)
 	{
 		return;
 	}

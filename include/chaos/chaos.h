@@ -10,6 +10,7 @@ bool Chaos_IsHubViewActive(const struct GameTracker *gGT);
 bool Chaos_UsesPersonalPools(void);
 bool Chaos_IsPlayerEnabled(int player);
 void Chaos_BeginRace(struct GameTracker *gGT);
+void Chaos_BeginHub(const struct GameTracker *gGT);
 bool Chaos_ConsumeTeleportLapCrossing(const struct Driver *driver);
 bool Chaos_IsTimeStopped(void);
 bool Chaos_UsesTimePalette(void);

@@ -129,8 +129,8 @@ Nothing starts during the race, so only the **Always On Effects** are active. Du
 
 ## Always On Effects
 
-The effects chosen here start at GO and last until each player finishes. They work next to any
-trigger, take none of the four timed slots and have no timer in the race list; pause and choose
+The game sets up these effects before the countdown. Driving rules take effect at GO and last until each player finishes. 
+Always On effects work with any trigger and leave all four timed slots free. Pause and choose
 **Chaos Rules** to see them.
 
 The page offers **Mirror, Mirror**, **Grounded**, **Fly Me to the Moon**, **Heavy Metal**,

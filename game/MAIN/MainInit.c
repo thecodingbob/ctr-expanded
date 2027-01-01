@@ -1,4 +1,5 @@
 #include <common.h>
+#include "MainRaceSystems.h"
 #include "../Autosave.h"
 #include <game/adventure-rules/AdventureSession.h>
 #include <platform/custom-tracks/native_track_library.h>
@@ -647,6 +648,10 @@ void MainInit_FinalizeInit(struct GameTracker *gGT)
 		if (gGT->podiumRewardID != NOFUNC)
 		{
 			CS_Podium_FullScene_Init();
+		}
+		else
+		{
+			Main_BeginHubSystems(gGT);
 		}
 	}
 

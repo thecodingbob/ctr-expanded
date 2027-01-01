@@ -11,6 +11,11 @@ static inline void Main_ResetRaceSystems(void)
 	Chaos_Reset();
 }
 
+static inline void Main_BeginHubSystems(struct GameTracker *gGT)
+{
+	Chaos_BeginHub(gGT);
+}
+
 static inline void Main_BeginRaceSystems(struct GameTracker *gGT)
 {
 	CAM_ResetDemoCamera();

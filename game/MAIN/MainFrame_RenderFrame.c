@@ -555,18 +555,6 @@ void RenderAllHUD(struct GameTracker *gGT)
 			// if adv hub
 			else
 			{
-				// load on last frame of waiting to load 232,
-				// leave transition at 1 (see later in func),
-				// and load the 232 overlay
-				if (gGT->overlayTransition > 1)
-				{
-					gGT->overlayTransition--;
-					if (gGT->overlayTransition == 1)
-					{
-						LOAD_OvrThreads(2);
-					}
-				}
-
 				// if 233 is still loaded
 				if (!LOAD_IsOpen_AdvHub())
 				{
@@ -594,21 +582,6 @@ void RenderAllHUD(struct GameTracker *gGT)
 							sdata->AkuHint_RequestedHint = -1;
 							sdata->AkuHint_boolInterruptWarppad = 0;
 						}
-					}
-
-					// if first frame of transition to 232
-					if (gGT->overlayTransition != 0)
-					{
-						gGT->overlayTransition = 0;
-
-						INSTANCE_LevDelayedLInBs(gGT->level1->ptrInstDefs, gGT->level1->numInstances);
-
-						// allow instances again
-						gGT->gameMode2 &= ~(NO_LEV_INSTANCE);
-
-						// fade transition
-						gGT->pushBuffer_UI.fadeFromBlack_desiredResult = 0x1000;
-						gGT->pushBuffer_UI.fade_step = 0x2aa;
 					}
 				}
 			}

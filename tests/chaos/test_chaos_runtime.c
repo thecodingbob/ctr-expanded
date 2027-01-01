@@ -1170,7 +1170,12 @@ static void TestAlwaysOn(void)
 	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_MIRROR_MIRROR] = true;
 	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_BIG_KART_ENERGY] = true;
 	ChaosEffect_BuildExclusions(sdata->chaosSettings.alwaysOn, sdata->chaosSettings.blockedByAlwaysOn);
+	s_tracker.trafficLightsTimer = 1;
 	Chaos_BeginRace(&s_tracker);
+	CTR_TEST_CHECK(s_tracker.drivers[0]->kartScale == CHAOS_GIANT_SCALE &&
+	               sdata->chaosRuntime.alwaysOn[CHAOS_EFFECT_MIRROR_MIRROR] && !Chaos_IsRunning(&s_tracker),
+	               "race setup applies permanent size before GO without starting timers");
+	s_tracker.trafficLightsTimer = 0;
 	Tick(600000);
 	struct Driver *first = s_tracker.drivers[0];
 	struct Driver *second = s_tracker.drivers[1];
@@ -1195,8 +1200,11 @@ static void TestAlwaysOn(void)
 	Chaos_BeginRace(&s_tracker);
 	Tick(16);
 	first = s_tracker.drivers[0];
-	CTR_TEST_CHECK(first->kartScale != CHAOS_GIANT_SCALE, "the podium after a win plays by ordinary rules");
+	CTR_TEST_CHECK(!sdata->chaosRuntime.hubInitialized && first->kartScale != CHAOS_GIANT_SCALE,
+	               "the podium after a win plays by ordinary rules");
 	s_tracker.overlayIndex_Threads = OVERLAY_INDEX_ADV_HUB;
+	Main_BeginHubSystems(&s_tracker);
+	CTR_TEST_CHECK(first->kartScale == CHAOS_GIANT_SCALE, "returning from the podium applies size before the first tick");
 	Tick(600000);
 	CTR_TEST_CHECK(first->kartScale == CHAOS_GIANT_SCALE && sdata->chaosRuntime.players[0].numActive == 0, "triggers stay in the races");
 	CTR_TEST_CHECK(!Chaos_IsActiveForDriver(CHAOS_EFFECT_DIRECTORS_CUT, first), "Director's Cut needs a race track");
@@ -1210,8 +1218,10 @@ static void TestAlwaysOn(void)
 	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_DIRECTORS_CUT] = false;
 	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_CLASSIC_GTA] = true;
 	ChaosEffect_BuildExclusions(sdata->chaosSettings.alwaysOn, sdata->chaosSettings.blockedByAlwaysOn);
+	s_tracker.gameMode1 |= LOADING | PAUSE_ALL;
 	Chaos_BeginRace(&s_tracker);
-	Tick(16);
+	Main_BeginHubSystems(&s_tracker);
+	s_tracker.gameMode1 &= ~(LOADING | PAUSE_ALL);
 	struct PushBuffer *view = &s_tracker.pushBuffer[0];
 	s_tracker.cameraDC[0].pushBuffer = view;
 	s_tracker.cameraDC[0].driverToFollow = first;
@@ -1223,6 +1233,7 @@ static void TestAlwaysOn(void)
 	Chaos_Reset();
 	sdata->chaosSettings.armed = false;
 	Chaos_BeginRace(&s_tracker);
+	Main_BeginHubSystems(&s_tracker);
 	Tick(16);
 	CTR_TEST_CHECK(!Chaos_IsActiveForDriver(CHAOS_EFFECT_BIG_KART_ENERGY, first), "a Regular file keeps an ordinary hub");
 	Chaos_Reset();
