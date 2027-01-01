@@ -141,6 +141,8 @@ The menu also hides effects that do not fit the event. Duration limits apply onl
   only hops while the kart is moving.
 - During the race, a trigger skips an effect that is already always on and any effect that would
   replace one.
+- Always On Tilt Panic sets the opening song. Shuffle Happens can replace it, and Early
+  Verdict temporarily interrupts whichever song is playing. Neither stops the sway.
 - Every included player gets the selected driving rules, even with Per player distribution.
   Bot effects and shared effects such as Silent Movie apply once across the event.
 - Adventure hubs keep permanent effects running. Triggers and bot effects only run in races.

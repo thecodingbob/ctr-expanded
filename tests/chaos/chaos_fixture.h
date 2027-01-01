@@ -474,7 +474,14 @@ void Bank_ResetAllocator(void) {}
 void Audio_SetDefaults(void) {}
 void Music_SetDefaults(void) {}
 static int s_musicRequests, s_musicRestores;
+static int s_musicOverrides;
 static uint64_t s_requestedSong;
+bool Music_SetOverride(const struct MusicSelection *selection)
+{
+	s_requestedSong = selection->song;
+	s_musicOverrides++;
+	return true;
+}
 static bool s_canChangeBank;
 static int s_bankChanges, s_shuffles;
 bool Music_CanChangeBank(void) { return s_canChangeBank; }

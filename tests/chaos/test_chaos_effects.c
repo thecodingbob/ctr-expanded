@@ -3629,11 +3629,13 @@ static void TestTiltPanic(void)
 
 	CTR_TEST_SECTION("permanent Tilt Panic keeps its amplitude and shares one song until teardown");
 	SetupPersonalRacers(&world, 2, 0);
+	s_musicOverrides = 0;
 	sdata->chaosSettings.trigger = CHAOS_TRIGGER_NONE;
 	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_TILT_PANIC] = true;
 	ChaosEffect_BuildExclusions(sdata->chaosSettings.alwaysOn, sdata->chaosSettings.blockedByAlwaysOn);
 	Chaos_BeginRace(&s_tracker);
-	CTR_TEST_CHECK_EQ(s_musicRequests, 3, "both players share a single music request");
+	CTR_TEST_CHECK(s_musicOverrides == 1 && s_requestedSong == s_tiltPanicSong && s_musicRequests == 2,
+	               "both players share one song override without claiming temporary music");
 	Tick(CHAOS_TILT_PANIC_SWAY_PERIOD_MS * 10 + CHAOS_TILT_PANIC_SWAY_PERIOD_MS / 4);
 	for (int player = 0; player < 2; player++)
 	{
@@ -3641,7 +3643,24 @@ static void TestTiltPanic(void)
 	}
 	CTR_TEST_CHECK_EQ(s_musicRestores, 2, "the track stays active beyond the timed duration");
 	Chaos_Reset();
-	CTR_TEST_CHECK_EQ(s_musicRestores, 3, "leaving the race restores the track once");
+	CTR_TEST_CHECK_EQ(s_musicRestores, 2, "the race binding owns the permanent song");
+
+	CTR_TEST_SECTION("permanent Tilt Panic permits a shuffle followed by a temporary verdict");
+	SetupVerdict();
+	sdata->chaosSettings.effects[CHAOS_EFFECT_SHUFFLE_HAPPENS] = true;
+	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_TILT_PANIC] = true;
+	ChaosEffect_BuildExclusions(sdata->chaosSettings.alwaysOn, sdata->chaosSettings.blockedByAlwaysOn);
+	Chaos_BeginRace(&s_tracker);
+	s_shuffles = 0;
+	CTR_TEST_CHECK(strstr(s_externalCatalogue, "shuffle-happens\n") && strstr(s_externalCatalogue, "early-verdict\n"),
+	               "voting can select either music effect");
+	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_SHUFFLE_HAPPENS, 1000) && s_shuffles == 1, "the shuffle reaches the music owner");
+	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_EARLY_VERDICT, 1000), "the verdict can take temporary priority");
+	CTR_TEST_CHECK(!Chaos_IsEffectReady(CHAOS_EFFECT_SHUFFLE_HAPPENS, 0), "the verdict remains exclusive");
+	Tick(1000);
+	CTR_TEST_CHECK(s_musicRestores == 3 && Chaos_IsActive(CHAOS_EFFECT_TILT_PANIC) &&
+	               Chaos_IsEffectReady(CHAOS_EFFECT_SHUFFLE_HAPPENS, 0), "the verdict restores the current song without ending the sway");
+	Chaos_Reset();
 }
 
 static void TestButterfingers(void)
