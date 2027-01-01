@@ -21,6 +21,7 @@ static u8 s_written[32];
 static int s_reads;
 static int s_writtenCount;
 static int s_failRead;
+static bool s_transferPending;
 static u32 s_destination;
 static u32 s_expectedDestination;
 static struct ChannelStats s_channel;
@@ -64,7 +65,15 @@ bool Chaos_ShouldFreezeAudioChannel(const struct ChannelStats *channel)
 #include <game/HOWL/HOWL_OtherFX.c>
 #include <game/HOWL/HOWL_Settings.c>
 #include <game/HOWL/HOWL_Playback.c>
+#include <game/HOWL/HOWL_HubBanks.c>
 #include <game/LIST.c>
+
+static int s_dances[PODIUM_RANK_COUNT];
+int Podium_RetailDanceID(const struct GameTracker *tracker, int rank)
+{
+	(void)tracker;
+	return s_dances[rank];
+}
 
 const char *NativeCharacterLibrary_ModelPath(const struct NativeCharacterMetadata *entry, int detail)
 {
@@ -163,7 +172,7 @@ unsigned int SpuWrite(unsigned char *bytes, unsigned int size)
 	s_writtenCount += size;
 	return size;
 }
-int SpuIsTransferCompleted(int flag) { (void)flag; return 1; }
+int SpuIsTransferCompleted(int flag) { (void)flag; return !s_transferPending; }
 
 void Smart_EnterCriticalSection(void) {}
 void Smart_ExitCriticalSection(void) {}
@@ -275,6 +284,7 @@ static void Reset(void)
 	s_reads = 0;
 	s_writtenCount = 0;
 	s_failRead = 0;
+	s_transferPending = false;
 	s_localizedReads = 0;
 	s_localizedAvailable = false;
 	s_customReads = 0;
@@ -283,8 +293,81 @@ static void Reset(void)
 	Bank_InvalidateLocalizedVoices();
 }
 
+static void ResetPodiumBanks(int first, int second, int third)
+{
+	static u16 offsets[HOWL_BANK_CRASH_DRIVER + 1];
+	Reset();
+	s_tracker.podiumRewardID = STATIC_BIG1;
+	data.characterIDs[0] = PAPU_PAPU;
+	s_dances[0] = first;
+	s_dances[1] = second;
+	s_dances[2] = third;
+	// Each bank reads the same one-sample fixture, with room for two uploads.
+	for (size_t i = 0; i < len(offsets); i++) { offsets[i] = s_bankSector; }
+	s_header.numBanks = len(offsets);
+	sdata->howl_bankOffsets = offsets;
+	const u16 indices[] = {1, 1};
+	memcpy(s_disc + LOAD_CD_DATA_SECTOR_SIZE, indices, sizeof(indices));
+	s_samples[1].spuSize = 2;
+	s_expectedDestination = CTR_SPU_BYTES_AT(sdata->audioAllocPtr);
+	CTR_TEST_CHECK(!Music_HubBanksReady(&s_tracker) && sdata->bankCount == 1, "process the hub driver before podium ranks");
+}
+
+static void TestPodiumBanks(void)
+{
+	enum { PAPU_BANK = 47, TINY_BANK = 40 };
+	CTR_TEST_SECTION("podium bank selection and asynchronous loading");
+	ResetPodiumBanks(0, 0, 0);
+	CTR_TEST_CHECK(Music_HubBanksReady(&s_tracker) && sdata->numAudioBanks == 1 && !s_reads,
+	               "an all-custom podium requests no dance banks");
+
+	ResetPodiumBanks(STATIC_PAPUDANCE, STATIC_PAPUDANCE, 0);
+	for (int step = 0; step < 4; step++)
+	{
+		CTR_TEST_CHECK(!Music_HubBanksReady(&s_tracker), "wait for the shared bank");
+	}
+	CTR_TEST_CHECK(Music_HubBanksReady(&s_tracker) && sdata->numAudioBanks == 2 && s_reads == 2,
+	               "two Papu ranks share one completed transfer");
+
+	ResetPodiumBanks(STATIC_PAPUDANCE, STATIC_TINYDANCE, STATIC_PAPUDANCE);
+	CTR_TEST_CHECK(!Music_HubBanksReady(&s_tracker) && sdata->bank[1].bankID == PAPU_BANK && !Bank_IsLoaded(PAPU_BANK),
+	               "Papu reserves the first dance bank without publishing it as loaded");
+	s_transferPending = true;
+	for (int step = 0; step < 5; step++)
+	{
+		CTR_TEST_CHECK(!Music_HubBanksReady(&s_tracker) && sdata->bankPodiumStage == 1 && !Bank_IsLoaded(PAPU_BANK),
+		               "the next rank waits for the current SPU transfer");
+	}
+	s_transferPending = false;
+	CTR_TEST_CHECK(!Music_HubBanksReady(&s_tracker) && Bank_IsLoaded(PAPU_BANK) && sdata->bank[2].bankID == TINY_BANK,
+	               "the parser resumes with Tiny after Papu completes");
+	for (int step = 0; step < 3; step++) { CTR_TEST_CHECK(!Music_HubBanksReady(&s_tracker), "advance Tiny's transfer"); }
+	CTR_TEST_CHECK(Music_HubBanksReady(&s_tracker) && Bank_IsLoaded(TINY_BANK) && sdata->numAudioBanks == 3 && s_reads == 4,
+	               "Papu, Tiny, Papu load exactly two dance banks");
+
+	for (int failed = 1; failed <= 2; failed++)
+	{
+		ResetPodiumBanks(STATIC_PAPUDANCE, 0, STATIC_PAPUDANCE);
+		s_failRead = failed;
+		CTR_TEST_CHECK(!Music_HubBanksReady(&s_tracker), "start the first Papu request");
+		if (failed == 2) { CTR_TEST_CHECK(!Music_HubBanksReady(&s_tracker), "read the header before failing the payload"); }
+		CTR_TEST_CHECK(!Music_HubBanksReady(&s_tracker) && sdata->bankPodiumStage == PODIUM_RANK_COUNT && !Bank_IsLoaded(PAPU_BANK),
+		               "after a failed read the third rank retries the same bank, skipping the custom rank");
+		for (int step = 0; step < 3; step++) { CTR_TEST_CHECK(!Music_HubBanksReady(&s_tracker), "advance the retry"); }
+		CTR_TEST_CHECK(Music_HubBanksReady(&s_tracker) && Bank_IsLoaded(PAPU_BANK) && s_reads == failed + 2,
+		               "the retry loads the missing bank and completes the podium");
+	}
+	ResetPodiumBanks(STATIC_PAPUDANCE, 0, 0);
+	s_failRead = 1;
+	CTR_TEST_CHECK(!Music_HubBanksReady(&s_tracker) && Music_HubBanksReady(&s_tracker) && s_reads == 1 && !Bank_IsLoaded(PAPU_BANK),
+	               "a failed bank with no later request does not stall the load");
+	s_tracker.podiumRewardID = NOFUNC;
+	data.characterIDs[0] = CRASH_BANDICOOT;
+}
+
 int main(void)
 {
+	TestPodiumBanks();
 	CTR_TEST_SECTION("native bank transfer without MEMPACK");
 	Reset();
 	struct Bank *bank = &sdata->bank[0];

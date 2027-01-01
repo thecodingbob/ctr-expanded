@@ -95,51 +95,37 @@ static void LOAD_RankDigits(struct GameTracker *gGT, struct BigHeader *bigfile)
 	}
 }
 
-static void LOAD_NativeAudio_SetStateAfterBankReload(u32 state)
+static void LOAD_QueueRetailDances(struct BigHeader *bigfile, const struct GameTracker *gGT, int variant)
 {
-	int isSameLatchedState = sdata->audioState == (s16)state;
-	int isStoppedSong0State = (state == AUDIO_STOP_ALL) || (state == AUDIO_ADV_HUB) || (state == AUDIO_GARAGE_ENTRY);
-
-	if (!Music_IsPlaying() && isSameLatchedState && isStoppedSong0State)
-	{
-		// NOTE(aalhendi): Native can arrive here after LOAD_TenStages
-		// stopped song-0 CSEQ music for a bank reload while the retail
-		// audio-state latch still matches. Re-enter the same CSEQ state
-		// so post-load menu/hub music is started again.
-		Voiceline_EmptyFunc();
-		Audio_SetState(state);
-		sdata->audioState = (s16)state;
-		return;
-	}
-
-	Audio_SetState_Safe(state);
-}
-
-// Retail dance file of each podium rank, or -1 when the rank loads none.
-static void LOAD_PodiumRankFiles(const struct GameTracker *gGT, int variant, int *files)
-{
+	struct Model **models = &data.podiumModel_firstPlace;
 	for (int rank = 0; rank < PODIUM_RANK_COUNT; rank++)
 	{
-		int modelID = Podium_RankModelID(gGT, rank);
-		// Oxide has no winning dance.
-		bool loads = modelID != 0 && (rank != PODIUM_RANK_FIRST || modelID != STATIC_OXIDEDANCE);
+		const int modelID = Podium_RetailDanceCandidate(gGT, rank);
+		if (!modelID) { continue; }
 		int first = Podium_RankCelebrates(gGT, rank) ? BI_DANCEMODELWIN : BI_DANCEMODELLOSE;
-		files[rank] = loads ? first + variant + (modelID - STATIC_CRASHDANCE) * LOAD_PODIUM_MODEL_FILE_STRIDE : -1;
+		int file = first + variant + (modelID - STATIC_CRASHDANCE) * LOAD_PODIUM_MODEL_FILE_STRIDE;
+		LOAD_AppendQueue(bigfile, LT_GETADDR, file, &models[rank], LOAD_QUEUE_CALLBACK_SET_POINTER);
 	}
 }
 
 // Loads custom podium models synchronously. A rank whose model cannot load keeps its retail file.
-static void LOAD_PodiumCustomModels(const struct GameTracker *gGT, int variant, struct Model **models)
+static void LOAD_PreparePodiumModels(const struct GameTracker *gGT)
 {
+	struct Model **models = &data.podiumModel_firstPlace;
+	for (int i = 0; i < LOAD_PODIUM_MODEL_SLOT_COUNT; i++) { models[i] = NULL; }
+	const int variant = LOAD_GetAdvPackIndex() - 1;
 	for (int rank = 0; rank < PODIUM_RANK_COUNT; rank++)
 	{
 		int modelID = Podium_RankModelID(gGT, rank);
-		sdata->customPodiumShowsKart[rank] = false;
-		if (modelID == 0) { continue; }
+		sdata->podiumModelKind[rank] = PODIUM_MODEL_RETAIL;
+		if (modelID == 0 || g_config.skipPodiumCeremonies) { continue; }
 		bool pose;
 		const char *path = CustomCharacter_PodiumModelPath(rank, Podium_RankCelebrates(gGT, rank), variant, &pose);
-		models[rank] = LOAD_ReadCustomPodiumModel(path, modelID, !pose);
-		sdata->customPodiumShowsKart[rank] = models[rank] != NULL && !pose;
+		models[rank] = LOAD_ReadCustomPodiumModel(path, !pose);
+		if (models[rank] != NULL)
+		{
+			sdata->podiumModelKind[rank] = pose ? PODIUM_MODEL_CUSTOM_POSE : PODIUM_MODEL_KART;
+		}
 	}
 }
 
@@ -163,8 +149,8 @@ int LOAD_TenStages(struct GameTracker *gGT, int loadingStage, struct BigHeader *
 
 	levelID = gGT->levelID;
 
-	// Used in stage 0, 4, 5, 6.
 	const bool boolPlayMusicDuringLoading = LOAD_KeepsSoundBanks(levelID);
+	const bool podium = (gGT->gameMode1 & ADVENTURE_ARENA) != 0 && gGT->podiumRewardID != NOFUNC;
 
 	switch (loadingStage)
 	{
@@ -496,6 +482,7 @@ int LOAD_TenStages(struct GameTracker *gGT, int loadingStage, struct BigHeader *
 			}
 		}
 
+		if (podium) { LOAD_PreparePodiumModels(gGT); }
 		if (!boolPlayMusicDuringLoading)
 		{
 			Music_Stop();
@@ -507,18 +494,8 @@ int LOAD_TenStages(struct GameTracker *gGT, int loadingStage, struct BigHeader *
 	}
 	case 6:
 	{
-		if (!boolPlayMusicDuringLoading)
-		{
-			int banksReady = Music_AsyncParseBanks();
-
-			if (banksReady == 0)
-			{
-				// quit and restart stage 6 next frame
-				return loadingStage;
-			}
-
-			Cutscene_VolumeRestore();
-		}
+		// Podium banks need the actual retail fallback models, finalized by the last file callback.
+		if (!podium && !boolPlayMusicDuringLoading && !LOAD_FinishSoundBanks()) { return loadingStage; }
 
 		for (int i = 0; i < LOAD_DRIVER_MODEL_EXTRA_COUNT; i++)
 		{
@@ -530,8 +507,6 @@ int LOAD_TenStages(struct GameTracker *gGT, int loadingStage, struct BigHeader *
 
 		LOAD_FinalizeExtraCharacterModels();
 		Chaos_LoadCharacterModels(gGT, bigfile);
-
-		// == banks are done parsing ===
 
 		// If this world is made of multiple LEVs
 		if ((gGT->gameMode2 & LEV_SWAP) != 0)
@@ -707,8 +682,7 @@ int LOAD_TenStages(struct GameTracker *gGT, int loadingStage, struct BigHeader *
 			return loadingStage + 1;
 		}
 
-		// podium reward
-		if (gGT->podiumRewardID == NOFUNC)
+		if (!podium)
 		{
 			break;
 		}
@@ -722,12 +696,6 @@ int LOAD_TenStages(struct GameTracker *gGT, int loadingStage, struct BigHeader *
 		// that does NOT overwrite the hub VRAM
 		int podiumFileVariant = LOAD_GetAdvPackIndex() - 1;
 
-		struct Model **podiumModels = &data.podiumModel_firstPlace;
-		for (int i = LOAD_PODIUM_LAST_MODEL_SLOT; i >= 0; i--)
-		{
-			podiumModels[i] = NULL;
-		}
-
 		// NOTE(aalhendi): Retail gates stage advancement until
 		// LOAD_Callback_Podiums runs after the final podium file.
 		sdata->load_inProgress = 1;
@@ -735,21 +703,10 @@ int LOAD_TenStages(struct GameTracker *gGT, int loadingStage, struct BigHeader *
 		// VRAM for podium and all related models
 		LOAD_AppendQueue(bigfile, LT_VRAM, BI_PODIUMVRMS + podiumFileVariant, NULL, NULL);
 
-		struct Model **ptrModelPtrArr = podiumModels;
 		void (*setPtrCb)(struct LoadQueueSlot *) = LOAD_QUEUE_CALLBACK_SET_POINTER;
 
-		// Retail dance files by rank; custom characters replace theirs when the model fits.
-		int rankFiles[PODIUM_RANK_COUNT];
-		LOAD_PodiumRankFiles(gGT, podiumFileVariant, rankFiles);
+		LOAD_QueueRetailDances(bigfile, gGT, podiumFileVariant);
 		int tawnaFile = BI_DANCETAWNAGIRL + podiumFileVariant + (gGT->podium_modelIndex_tawna - STATIC_TAWNA1) * LOAD_PODIUM_MODEL_FILE_STRIDE;
-		LOAD_PodiumCustomModels(gGT, podiumFileVariant, ptrModelPtrArr);
-		for (int rank = 0; rank < PODIUM_RANK_COUNT; rank++)
-		{
-			if (rankFiles[rank] >= 0 && ptrModelPtrArr[rank] == NULL)
-			{
-				LOAD_AppendQueue(bigfile, LT_GETADDR, rankFiles[rank], &ptrModelPtrArr[rank], setPtrCb);
-			}
-		}
 
 		// add TAWNA to loading queue
 		LOAD_AppendQueue(bigfile, LT_GETADDR, tawnaFile, (void *)&data.podiumModel_tawna, setPtrCb);
@@ -769,95 +726,8 @@ int LOAD_TenStages(struct GameTracker *gGT, int loadingStage, struct BigHeader *
 		break;
 	}
 	case 8:
-	{
-		// If going to the podium
-		if (((gGT->gameMode1 & ADVENTURE_ARENA) != 0) && (gGT->podiumRewardID != NOFUNC) // 0
-		)
-		{
-			struct Model **modelPtrArr = &data.podiumModel_firstPlace;
-
-			for (int i = 0; i < LOAD_PODIUM_MODEL_SLOT_COUNT; i++)
-			{
-				struct Model *m = modelPtrArr[i];
-
-				if (m == 0)
-				{
-					continue;
-				}
-
-				if (i < LOAD_PODIUM_MODELS_WITH_FILE_HEADER)
-				{
-					m = (struct Model *)((u8 *)m + LOAD_MODEL_FILE_HEADER_BYTES);
-					modelPtrArr[i] = m;
-				}
-
-				if (m->id == -1)
-				{
-					continue;
-				}
-
-				gGT->modelPtr[m->id] = m;
-			}
-
-			MEMPACK_SwapPacks(gGT->activeMempackIndex);
-		}
-
-		// Level ID
-		int currentLevelID = gGT->levelID;
-		int audioState;
-
-		// Main Menu
-		if (currentLevelID == MAIN_MENU_LEVEL)
-		{
-			audioState = AUDIO_GARAGE_ENTRY;
-		LAB_800346b0:
-			LOAD_NativeAudio_SetStateAfterBankReload(audioState);
-			return loadingStage + 1;
-		}
-
-		// One of the maps on Adventure Arena
-		if ((u32)(currentLevelID - GEM_STONE_VALLEY) < LOAD_ADV_HUB_COUNT)
-		{
-			audioState = AUDIO_ADV_HUB_WAIT;
-
-			// podium reward
-			if (gGT->podiumRewardID == NOFUNC) // 0
-			{
-				audioState = AUDIO_ADV_HUB;
-			}
-			goto LAB_800346b0;
-		}
-
-		// oxide intro
-		if (currentLevelID == INTRO_RACE_TODAY)
-		{
-			audioState = LOAD_POSTLOAD_AUDIO_OXIDE_INTRO;
-			goto LAB_800346b0;
-		}
-
-		// Start the looping credits theme once for both sections.
-		if (currentLevelID == CREDITS_CRASH)
-		{
-			audioState = AUDIO_STOP_ALL;
-			goto LAB_800346b0;
-		}
-
-		// Naughty Dog Box
-		if (currentLevelID == NAUGHTY_DOG_CRATE)
-		{
-			audioState = LOAD_POSTLOAD_AUDIO_NDBOX;
-			goto LAB_800346b0;
-		}
-
-		// stop/pause cseq music
-		audioState = AUDIO_LOADING;
-
-		if ((u32)(currentLevelID - OXIDE_ENDING) < LOAD_OUTRO_CUTSCENE_COUNT)
-		{
-			goto LAB_800346b0;
-		}
+		if (!LOAD_FinishLevelAudio(gGT, podium, boolPlayMusicDuringLoading)) { return loadingStage; }
 		break;
-	}
 	case 9:
 	{
 		// Let voice reads overlap level files and model builds until the final audio gate.

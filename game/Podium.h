@@ -14,6 +14,13 @@ enum PodiumRank
 	PODIUM_RANK_COUNT,
 };
 
+enum PodiumModelKind
+{
+	PODIUM_MODEL_RETAIL,
+	PODIUM_MODEL_KART,
+	PODIUM_MODEL_CUSTOM_POSE,
+};
+
 // The winner always celebrates. A co-op team that won the round shares the winner's
 // celebration with the racer on the second step.
 bool Podium_RankCelebrates(const struct GameTracker *gGT, int rank);
@@ -21,6 +28,10 @@ bool Podium_RankCelebrates(const struct GameTracker *gGT, int rank);
 int Podium_RankModelID(const struct GameTracker *gGT, int rank);
 // Model loaded for a rank's podium scene, or NULL.
 struct Model *Podium_RankModel(int rank);
+// Retail dance available for this rank after custom model selection, before disc I/O.
+int Podium_RetailDanceCandidate(const struct GameTracker *gGT, int rank);
+// The loaded rank's original dance, or zero when it uses no retail script.
+int Podium_RetailDanceID(const struct GameTracker *gGT, int rank);
 static inline int AdventureAward_Offset(int index, int count)
 {
 	enum { HALF_SPACING = 48 };

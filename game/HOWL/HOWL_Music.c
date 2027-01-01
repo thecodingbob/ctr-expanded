@@ -4,6 +4,7 @@
 static void Music_ApplyAssignment(bool resume);
 #include "HOWL_MusicPreview.c"
 #include "HOWL_Assignments.c"
+#include "HOWL_HubBanks.c"
 
 static bool CustomMusic_ResolveXa(const char *identity, unsigned char *streams[2], size_t sizes[2])
 {
@@ -125,7 +126,6 @@ static int Music_CharacterBankCount(const struct GameTracker *gGT)
 
 u32 Music_AsyncParseBanks(void)
 {
-	u8 bVar1;
 	u16 index;
 	u32 uVar4;
 	struct GameTracker *gGT = sdata->gGT;
@@ -271,6 +271,11 @@ u32 Music_AsyncParseBanks(void)
 
 	// Finish Default8 Bank, start Character Bank
 	case 2:
+		if (level >= GEM_STONE_VALLEY && level < INTRO_RACE_TODAY)
+		{
+			if (!Music_HubBanksReady(gGT)) { return 0; }
+			break;
+		}
 
 		if (Bank_AssignSpuAddrs() == 0)
 		{
@@ -304,7 +309,7 @@ u32 Music_AsyncParseBanks(void)
 					}
 
 					// load bank for character
-					index = data.characterIDs[sdata->bankCount] + 0x37;
+					index = HOWL_BANK_CRASH_DRIVER + data.characterIDs[sdata->bankCount];
 					goto LOAD_BANK;
 				}
 			}
@@ -315,7 +320,7 @@ u32 Music_AsyncParseBanks(void)
 				// load 5 banks, one for each driver
 				if (sdata->bankCount < 5)
 				{
-					index = data.characterIDs[sdata->bankCount] + 0x37;
+					index = HOWL_BANK_CRASH_DRIVER + data.characterIDs[sdata->bankCount];
 
 				LOAD_BANK:
 
@@ -328,68 +333,6 @@ u32 Music_AsyncParseBanks(void)
 			}
 		}
 
-		// if adventure arena
-		else if (level < INTRO_RACE_TODAY)
-		{
-			if (sdata->bankCount == 0)
-			{
-				if ((sdata->bankLoad54 != 0) ||
-
-				    // characterID is special character
-				    (PURA < data.characterIDs[0]))
-				{
-					goto LAB_8002e178;
-				}
-
-				// bank = characterID + 0x37
-				index = data.characterIDs[0] + 0x37;
-
-				// load bank
-				goto LOAD_BANK;
-			}
-
-			// if no podium reward, or all podium banks
-			// are loaded, then go to next "case 3:" stage
-			if (gGT->podiumRewardID == NOFUNC)
-			{
-				break; // 0
-			}
-			if (sdata->bankPodiumStage >= 3)
-			{
-				break;
-			}
-
-			switch (sdata->bankPodiumStage)
-			{
-			case 0:
-				bVar1 = gGT->podium_modelIndex_First;
-				break;
-
-			case 1:
-				if (gGT->podium_modelIndex_Second == 0)
-				{
-					goto PODIUM_STAGE_DONE;
-				}
-
-				bVar1 = gGT->podium_modelIndex_Second;
-				break;
-
-			default:
-				if (gGT->podium_modelIndex_Third == 0)
-				{
-					goto PODIUM_STAGE_DONE;
-				}
-
-				bVar1 = gGT->podium_modelIndex_Third;
-				break;
-			}
-
-			Bank_Load((u16)(bVar1 - 88), &thisBank);
-
-		PODIUM_STAGE_DONE:
-			sdata->bankPodiumStage++;
-			goto PARSE_FINISH;
-		}
 		break;
 
 	// Finish Character Bank, Start Level Song Bank

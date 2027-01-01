@@ -54,6 +54,8 @@ enum HowlBankId
 {
 	HOWL_BANK_LEVEL_CACHE = -1,
 	HOWL_BANK_MENU = 0x20,
+	HOWL_BANK_CRASH_DANCE = 38,
+	HOWL_BANK_CRASH_DRIVER = 55,
 };
 
 enum HowlSfxParam

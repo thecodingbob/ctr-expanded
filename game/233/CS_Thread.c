@@ -1,5 +1,6 @@
 #include "../RenderLevel/ProjectedEffects.h"
 #include <common.h>
+#include <game/Podium.h>
 #include <game/adventure-rules/AdventureSession.h>
 #include <ctr_gte_transfer.h>
 
@@ -47,6 +48,7 @@ enum CsThreadConstants
 	CS_INTRO_MODEL_SCRIPT_COUNT = 0x10,
 	CS_BOX_MODEL_SCRIPT_COUNT = 0x2b,
 	CS_DANCE_MODEL_SCRIPT_COUNT = 0x10,
+	CS_NO_PODIUM_RANK = -1,
 	CS_TAWNA_MODEL_SCRIPT_COUNT = 4,
 	CS_PINHEAD_DEFAULT_SCRIPT_COUNT = 5,
 	CS_KART_FRAME_OVERRIDE_COUNT = 4,
@@ -673,6 +675,7 @@ afterCameraAndSkipChecks:
 
 		case CS_OPCODE_ANIM_ROT_RANGE:
 		case CS_OPCODE_ANIM_SYNC_MARKER:
+		case CS_OPCODE_PODIUM_LOOP:
 		case CS_OPCODE_ANIM_RANGE:
 			if (instance != 0)
 			{
@@ -737,7 +740,7 @@ afterCameraAndSkipChecks:
 			}
 			else
 			{
-				nextFrameTime = opcodeMeta->arg1.i << CS_FRAME32_SHIFT;
+				nextFrameTime = CS_Instance_SafeCheckAnimFrame(instance, animIndex, lodIndexState, opcodeMeta->arg1.i) << CS_FRAME32_SHIFT;
 				animFrame32 -= elapsedTimeRemaining;
 				if (animFrame32 < nextFrameTime)
 				{
@@ -750,7 +753,13 @@ afterCameraAndSkipChecks:
 				}
 			}
 
-			if ((frameBoundaryHit) || (opcodeDuration < 1))
+			if (frameBoundaryHit && opcodeMeta->opcode == CS_OPCODE_PODIUM_LOOP)
+			{
+				CS_ScriptCmd_PodiumClip(opcodeMeta, &instance->model->headers[lodIndexState], animIndex + 1);
+				animIndex = opcodeMeta->animIndex;
+				animFrame32 = 0;
+			}
+			else if ((frameBoundaryHit) || (opcodeDuration < 1))
 			{
 				opcodeDuration = opcodeDuration + -1;
 				if (opcodeDuration < 1)
@@ -1523,8 +1532,7 @@ thTick_subtitles:
 	}
 }
 
-// Only the top step gets the victory dance. A co-op team that won shares it with
-// the racer on the second step, who is a teammate rather than a loser.
+// Dancers spawned outside a podium (such as credits) only have a model ID.
 static b32 CS_Thread_DanceCelebrates(s32 modelID)
 {
 	return modelID == GAME_TRACKER->podium_modelIndex_First ||
@@ -1547,38 +1555,8 @@ static void CS_Thread_BeginOpcode(struct CutsceneObj *cs)
 	    (s16)((((random >> CS_RANDOM_DURATION_SHIFT) & CS_RANDOM_DURATION_MASK) * ((meta->frameEnd - meta->frameStart) + 1)) >> FRACTIONAL_BITS);
 }
 
-static b32 CS_Thread_ModelAnimates(const struct Model *model)
-{
-	for (s32 i = 0; i < model->numHeaders; i++)
-	{
-		if (model->headers[i].numAnimations != 0) { return true; }
-	}
-	return false;
-}
-
-void CS_Thread_SetPodiumModel(struct Thread *t, struct Model *model, b32 celebrates)
-{
-	if (t == NULL || t->inst == NULL || model == NULL) { return; }
-	struct CutsceneObj *cs = t->object;
-	s32 modelID = t->inst->model->id;
-	u32 dance = (u32)(modelID - STATIC_CRASHDANCE);
-	t->inst->model = model;
-	if (!CS_Thread_ModelAnimates(model))
-	{
-		CS_ScriptCmd_OpcodeAt(cs, CS_SCRIPT(script_default));
-	}
-	else if (dance < CS_DANCE_MODEL_SCRIPT_COUNT && celebrates != CS_Thread_DanceCelebrates(modelID))
-	{
-		CS_ScriptCmd_OpcodeAt(cs, CS_Thread_DanceScript((s32)dance, celebrates));
-	}
-	else
-	{
-		return;
-	}
-	CS_Thread_BeginOpcode(cs);
-}
-
-struct Thread *CS_Thread_Init(s32 modelID, const char *name, struct CsThreadInitData *initData, s16 yawOffset, struct Thread *parent)
+static struct Thread *CS_Thread_Create(s32 modelID, const char *name, struct CsThreadInitData *initData, s16 yawOffset,
+                                       struct Thread *parent, int podiumRank)
 {
 	struct CutsceneObj *cs;
 	struct Instance *inst;
@@ -1586,6 +1564,7 @@ struct Thread *CS_Thread_Init(s32 modelID, const char *name, struct CsThreadInit
 	char *scriptPtr;
 	u32 bucket;
 	s32 value;
+	struct Model *rankModel = podiumRank == CS_NO_PODIUM_RANK ? NULL : Podium_RankModel(podiumRank);
 
 	if (modelID == NOFUNC)
 	{
@@ -1613,7 +1592,9 @@ struct Thread *CS_Thread_Init(s32 modelID, const char *name, struct CsThreadInit
 			bucket = GHOST;
 		}
 
-		inst = INSTANCE_BirthWithThread(modelID, name, MEDIUM, bucket, CS_Thread_ThTick, sizeof(struct CutsceneObj), parent);
+		inst = rankModel != NULL
+		           ? INSTANCE_BirthWithModel(rankModel, name, MEDIUM, bucket, CS_Thread_ThTick, sizeof(struct CutsceneObj), parent)
+		           : INSTANCE_BirthWithThread(modelID, name, MEDIUM, bucket, CS_Thread_ThTick, sizeof(struct CutsceneObj), parent);
 
 		if (inst == NULL)
 		{
@@ -1654,6 +1635,14 @@ struct Thread *CS_Thread_Init(s32 modelID, const char *name, struct CsThreadInit
 		else
 		{
 			CS_ScriptCmd_OpcodeAt(cs, CS_SCRIPT(introCutsceneOpcodes)[level - INTRO_RACE_TODAY]);
+		}
+	}
+	else if (podiumRank != CS_NO_PODIUM_RANK && !Podium_RetailDanceID(GAME_TRACKER, podiumRank))
+	{
+		if (!rankModel || sdata->podiumModelKind[podiumRank] != PODIUM_MODEL_CUSTOM_POSE ||
+		    !CS_ScriptCmd_PodiumClip(cs->metadataMeta, &rankModel->headers[0], 0))
+		{
+			CS_ScriptCmd_OpcodeAt(cs, CS_SCRIPT(script_default));
 		}
 	}
 	else
@@ -1705,7 +1694,8 @@ struct Thread *CS_Thread_Init(s32 modelID, const char *name, struct CsThreadInit
 		}
 		else
 		{
-			CS_ScriptCmd_OpcodeAt(cs, CS_Thread_DanceScript(value, CS_Thread_DanceCelebrates(modelID)));
+			bool celebrates = podiumRank == CS_NO_PODIUM_RANK ? CS_Thread_DanceCelebrates(modelID) : Podium_RankCelebrates(GAME_TRACKER, podiumRank);
+			CS_ScriptCmd_OpcodeAt(cs, CS_Thread_DanceScript(value, celebrates));
 		}
 	}
 
@@ -1772,4 +1762,14 @@ after_opcode:
 	}
 
 	return t;
+}
+
+struct Thread *CS_Thread_Init(s32 modelID, const char *name, struct CsThreadInitData *initData, s16 yawOffset, struct Thread *parent)
+{
+	return CS_Thread_Create(modelID, name, initData, yawOffset, parent, CS_NO_PODIUM_RANK);
+}
+
+struct Thread *CS_Thread_InitPodiumRacer(int rank, const char *name, struct CsThreadInitData *initData, s16 yawOffset)
+{
+	return CS_Thread_Create(Podium_RankModelID(GAME_TRACKER, rank), name, initData, yawOffset, NULL, rank);
 }

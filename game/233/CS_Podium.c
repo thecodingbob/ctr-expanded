@@ -788,19 +788,12 @@ void CS_Podium_UpdateRankVisibility(struct Instance *inst)
 	}
 }
 
-// Ranks spawn by model ID, but racers with the same base share it: each rank keeps
-// the model loaded for it.
 static void CS_Podium_Racer_Init(int rank, const char *name, struct CsThreadInitData *init, s16 yawOffset)
 {
-	struct GameTracker *gGT = GAME_TRACKER;
-	int modelID = Podium_RankModelID(gGT, rank);
-	struct Thread *t = CS_Thread_Init(modelID, name, init, yawOffset, 0);
-	CS_Thread_SetPodiumModel(t, Podium_RankModel(rank), Podium_RankCelebrates(gGT, rank));
-	if (t != NULL && sdata->customPodiumShowsKart[rank])
+	struct Thread *t = CS_Thread_InitPodiumRacer(rank, name, init, yawOffset);
+	if (t != NULL && sdata->podiumModelKind[rank] == PODIUM_MODEL_KART)
 	{
-		bool custom = sdata->customPodium[rank].identity[0] != '\0';
-		bool wheels = custom ? sdata->customPodium[rank].wheels : modelID - STATIC_CRASHDANCE != NITROS_OXIDE;
-		CS_Podium_AddTires(rank, wheels, t->inst);
+		CS_Podium_AddTires(rank, sdata->customPodium[rank].wheels, t->inst);
 	}
 }
 

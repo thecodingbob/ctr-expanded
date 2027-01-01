@@ -330,6 +330,7 @@ void INSTANCE_Birth(struct Instance *inst, struct Model *model, const char *name
 struct Instance *INSTANCE_Birth2D(struct Model *model, const char *name, struct Thread *th);
 struct Instance *INSTANCE_Birth3D(struct Model *model, const char *name, struct Thread *th);
 struct Instance *INSTANCE_BirthWithThread(s32 modelID, const char *name, s32 poolType, s32 bucket, void *funcThTick, s32 objSize, struct Thread *parent);
+struct Instance *INSTANCE_BirthWithModel(struct Model *model, const char *name, s32 poolType, s32 bucket, void *funcThTick, s32 objSize, struct Thread *parent);
 struct Instance *INSTANCE_Birth2DWithThread(s32 modelID, const char *name, s32 poolType, s32 bucket, void *funcThTick, s32 objSize, struct Thread *parent);
 struct Instance *INSTANCE_BirthWithThread_Stack(const struct InstanceBirthParams *params);
 void INSTANCE_Death(struct Instance *inst);
@@ -1328,7 +1329,7 @@ void CS_Thread_ThTick(struct Thread *t);
 struct Thread *CS_Thread_Init(s32 modelID, const char *name, struct CsThreadInitData *initData, s16 yawOffset, struct Thread *parent);
 // Gives a podium rank its own model, which may share its ID with another rank's. A model
 // without animations stands still; the dance follows the rank rather than the shared ID.
-void CS_Thread_SetPodiumModel(struct Thread *t, struct Model *model, b32 celebrates);
+struct Thread *CS_Thread_InitPodiumRacer(int rank, const char *name, struct CsThreadInitData *initData, s16 yawOffset);
 void CS_Podium_Prize_ThDestroy(struct Thread *t);
 void CS_Podium_Prize_Spin(struct Instance *inst, struct Prize *prize);
 void CS_Podium_Prize_ThTick1(struct Thread *th);

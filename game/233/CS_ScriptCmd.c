@@ -4,6 +4,31 @@
 // bytes following the metadata prefix for otherwise undefined opcode values.
 #define CS_OPCODE_META_TABLE ((const u8 *)&D233 + OFFSETOF(struct OverlayDATA_233, csOpcodeMetaPrefix))
 
+// A native command never read from the one-byte retail script stream.
+enum { CS_OPCODE_PODIUM_LOOP = UINT8_MAX + 1 };
+
+static bool CS_ScriptCmd_PodiumClip(struct CsOpcodeMeta *op, const struct ModelHeader *header, unsigned start)
+{
+	if (header->numAnimations < 2 || !header->ptrAnimations) { return false; }
+	// Instance.animIndex is a byte. Skip holes and empty clips in imported tables.
+	const unsigned count = header->numAnimations > UINT8_MAX + 1 ? UINT8_MAX + 1 : header->numAnimations;
+	for (unsigned step = 0; step < count; step++)
+	{
+		const unsigned index = (start + step) % count;
+		const struct ModelAnim *anim = header->ptrAnimations[index];
+		const int frames = anim ? anim->numFrames & INT16_MAX : 0;
+		if (frames > 0)
+		{
+			*op = (struct CsOpcodeMeta){
+			    .opcode = CS_OPCODE_PODIUM_LOOP, .animIndex = (s16)index,
+			    .frameStart = 1, .frameEnd = 1, .arg1.i = frames - 1,
+			};
+			return true;
+		}
+	}
+	return false;
+}
+
 s16 CS_ScriptCmd_ReadOpcode_GetShort(char **cursor)
 {
 	char *bytes = *cursor;

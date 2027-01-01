@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/Podium.h>
 
 // NOTE(aalhendi): Qualify selected callback stores to preserve retail's
 // return delay slots without changing the shared state layout.
@@ -42,10 +43,22 @@ void LOAD_Callback_MaskHints3D(struct LoadQueueSlot *lqs)
 
 void LOAD_Callback_Podiums(struct LoadQueueSlot *lqs)
 {
-	struct Model *model = (struct Model *)lqs->ptrDestination;
-
+	// This callback runs once. Bank loading can revisit stage 8 for several frames.
+	data.podiumModel_podiumStands = lqs->ptrDestination;
+	struct Model **models = &data.podiumModel_firstPlace;
+	for (int i = 0; i < LOAD_PODIUM_MODEL_SLOT_COUNT; i++)
+	{
+		struct Model *model = models[i];
+		if (!model) { continue; }
+		if (i < PODIUM_RANK_COUNT && sdata->podiumModelKind[i] != PODIUM_MODEL_RETAIL) { continue; }
+		if (i < LOAD_PODIUM_MODELS_WITH_FILE_HEADER)
+		{
+			model = (struct Model *)((u8 *)model + LOAD_MODEL_FILE_HEADER_BYTES);
+			models[i] = model;
+		}
+		if (model->id != -1) { GAME_TRACKER->modelPtr[model->id] = model; }
+	}
 	sdata->load_inProgress = 0;
-	data.podiumModel_podiumStands = model;
 }
 
 void LOAD_Callback_LEV(struct LoadQueueSlot *lqs)

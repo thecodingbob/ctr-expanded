@@ -170,11 +170,14 @@ static void Write32(unsigned char *bytes, u32 value)
 	}
 }
 
+enum { TEST_PODIUM_FILE_ID = 0x7ffe };
+
 static void WriteModel(const char *path, bool valid)
 {
 	// 101 source bytes require 104 arena bytes, not the 2048-byte host read buffer.
 	unsigned char bytes[101] = {0};
 	Write32(bytes, 88);
+	Write32(bytes + sizeof(u32) + offsetof(struct Model, id), TEST_PODIUM_FILE_ID);
 	bytes[4 + 18] = valid ? 1 : 0;
 	Write32(bytes + 4 + 20, 24);
 	Write32(bytes + 92, 4);
@@ -555,16 +558,17 @@ int main(void)
 	s_freeBytes = 0;
 	s_arenaFree = 4096;
 	int podiumPackAllocations = s_allocations;
-	void *file = LOAD_ReadCustomPodiumModel(path, 7, false);
-	struct Model *model = file != NULL ? (struct Model *)((char *)file + sizeof(u32)) : NULL;
-	CTR_TEST_CHECK(file == (char *)s_arena && s_arenaAllocations == 1 && s_allocations == podiumPackAllocations,
+	struct Model *model = LOAD_ReadCustomPodiumModel(path, false);
+	CTR_TEST_CHECK((char *)model == (char *)s_arena + sizeof(u32) && s_arenaAllocations == 1 && s_allocations == podiumPackAllocations,
 	               "a podium model lives in the model arena, never in the pack");
-	CTR_TEST_CHECK(model != NULL && model->id == 7 && s_relocations == 1 &&
+	CTR_TEST_CHECK(model != NULL && model->id == -1 && s_relocations == 1 &&
 	                   model->headers == (struct ModelHeader *)((char *)model + 24),
-	               "podium models are relocated and take the dance model ID");
+	               "a custom podium pose is unregistered in memory regardless of its file marker");
+	struct Model *kart = LOAD_ReadCustomPodiumModel(path, true);
+	CTR_TEST_CHECK(kart != NULL && kart != model && kart->id == -1, "a second rank's HI fallback has its own unregistered model");
 	s_arenaFree = 0;
-	CTR_TEST_CHECK(LOAD_ReadCustomPodiumModel(path, 7, false) == NULL && s_arenaAllocations == 1, "a full arena keeps the retail file");
-	CTR_TEST_CHECK(LOAD_ReadCustomPodiumModel(NULL, 7, false) == NULL, "a rank without a custom model keeps its retail file");
+	CTR_TEST_CHECK(LOAD_ReadCustomPodiumModel(path, false) == NULL && s_arenaAllocations == 2, "a full arena keeps the retail file");
+	CTR_TEST_CHECK(LOAD_ReadCustomPodiumModel(NULL, false) == NULL, "a rank without a custom model keeps its retail file");
 	Platform_ResetModelArena();
 	s_arenaAllocations = 0;
 
@@ -639,7 +643,8 @@ int main(void)
 	WriteModel(path, false);
 	s_arenaFree = 4096;
 	int allocations = s_arenaAllocations;
-	CTR_TEST_CHECK(LOAD_ReadCustomPodiumModel(path, 7, false) == NULL && s_arenaAllocations == allocations, "invalid models are rejected before committing arena memory");
+	CTR_TEST_CHECK(LOAD_ReadCustomPodiumModel(path, false) == NULL && s_arenaAllocations == allocations,
+	               "invalid models are rejected before committing arena memory");
 	CTR_TEST_CHECK(s_warnings == 3, "each rejected model emits one fallback warning");
 	CtrTestScratch_Remove("test-character-load", "model.ctr");
 	return CtrTest_Summary();
