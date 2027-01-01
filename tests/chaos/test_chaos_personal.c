@@ -855,6 +855,26 @@ static void TestBotCooldowns(void)
 	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.globalEffectCooldownMS[CHAOS_EFFECT_ARENA_CHAMPIONS], 0, "expiry also clamps the entire per-effect cooldown without restarting it");
 }
 
+static void TestBlockedPersonalDraws(void)
+{
+	CTR_TEST_SECTION("permanent exclusions are removed before drawing a personal effect");
+	SetupPersonalWorld(ARCADE_MODE, 2);
+	struct ChaosSettings *settings = &sdata->chaosSettings;
+	SelectPersonalEffect(CHAOS_EFFECT_MIRROR_MIRROR);
+	settings->effects[CHAOS_EFFECT_TOTALLY_SOBER] = true;
+	settings->enabledCount++;
+	ChaosEffect_SetAlwaysOn(settings->alwaysOn, CHAOS_EFFECT_MIRROR_MIRROR, true);
+	ChaosEffect_BuildExclusions(settings->alwaysOn, settings->blockedByAlwaysOn);
+	Chaos_BeginRace(&s_tracker);
+	u32 expected = sdata->chaosRng;
+	CTR_TEST_CHECK(!Chaos_TriggerForPlayer(1) && sdata->chaosRng == expected, "an empty selection consumes no random draws");
+	settings->effects[CHAOS_EFFECT_GROUNDED] = true;
+	settings->enabledCount++;
+	ChaosEffect_NextRandom(&expected);
+	CTR_TEST_CHECK(Chaos_TriggerForPlayer(1) && sdata->chaosRng == expected &&
+	               Chaos_IsActiveForDriver(CHAOS_EFFECT_GROUNDED, &s_humans[1]), "one compatible choice takes exactly one draw");
+}
+
 static void TestEffectCooldowns(void)
 {
 	CTR_TEST_SECTION("an effect cools down after it ends, separately in each personal pool");
@@ -1031,6 +1051,7 @@ int main(void)
 	TestPersonalPickupAndReroll();
 	TestBotCooldowns();
 	TestEffectCooldowns();
+	TestBlockedPersonalDraws();
 	TestPersonalTimerSuspensionAndExternal();
 	TestPersonalSelectionAndEligibility();
 	TestBotTriggerContention();

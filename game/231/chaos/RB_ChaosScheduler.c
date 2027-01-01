@@ -65,8 +65,12 @@ bool Chaos_TriggerForPlayer(int player)
 	// Remove rejected candidates rather than retrying the same unavailable
 	// effect indefinitely. Each remaining candidate keeps equal probability.
 	bool candidates[CHAOS_EFFECT_COUNT];
-	memcpy(candidates, settings->effects, sizeof(candidates));
-	int count = ChaosEffect_CountEnabled(candidates);
+	int count = 0;
+	for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)
+	{
+		candidates[id] = !settings->blockedByAlwaysOn[id] && ChaosEffect_IsEnabled(settings->effects, (ChaosEffectId)id);
+		count += candidates[id];
+	}
 	while (count > 0)
 	{
 		const ChaosEffectId effect = ChaosEffect_Pick(candidates, count, &sdata->chaosRng);
