@@ -8,6 +8,20 @@
 static u16 *s_commonSamples, *s_songSamples;
 static bool s_loadingSongBank;
 
+enum { BANK_TRANSFER_COMPLETE = 2 };
+
+// Bank_Load reserves a slot before any disc reads. Only a completed transfer
+// can satisfy a later request for the same bank.
+static bool Bank_IsLoaded(int id)
+{
+	for (int i = 0; i < GAME_AUDIO_BANK_COUNT; i++)
+	{
+		const struct Bank *bank = &GAME_AUDIO_BANKS[i];
+		if (bank->bankID == id && (bank->flags & BANK_TRANSFER_COMPLETE) != 0) { return true; }
+	}
+	return false;
+}
+
 static void Bank_FreeSamples(u16 **samples)
 {
 	free(*samples);
@@ -282,7 +296,7 @@ int Bank_AssignSpuAddrs()
 			sdata->audioAllocPtr += CTR_SPU_UNITS(sdata->audioAllocSize);
 		}
 
-		sdata->ptrLastBank->flags |= 2;
+		sdata->ptrLastBank->flags |= BANK_TRANSFER_COMPLETE;
 
 		Bank_EndTransfer();
 		return 1;
@@ -311,7 +325,7 @@ void Bank_Destroy(struct Bank *ptrLastBank)
 		sdata->audioAllocPtr = ptrLastBank->min;
 	}
 
-	ptrLastBank->flags &= ~2;
+	ptrLastBank->flags &= ~BANK_TRANSFER_COMPLETE;
 }
 
 void Bank_ClearInRange(u16 min, u16 max)

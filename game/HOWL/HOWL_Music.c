@@ -1,10 +1,10 @@
 #include <common.h>
-#include <game/Podium.h>
 #include <game/adventure-rules/AdventureSession.h>
 #include <platform/custom-tracks/native_track_library.h>
 static void Music_ApplyAssignment(bool resume);
 #include "HOWL_MusicPreview.c"
 #include "HOWL_Assignments.c"
+#include "HOWL_HubBanks.c"
 
 static bool CustomMusic_ResolveXa(const char *identity, unsigned char *streams[2], size_t sizes[2])
 {
@@ -122,26 +122,6 @@ static int Music_CharacterBankCount(const struct GameTracker *gGT)
 {
 	const bool needsBoss = IS_BOSS_RACE(gGT->gameMode1) && AdventureRules_OriginalBoss(AdventureSession_Boss(gGT->bossID)) == ADV_BOSS_NONE;
 	return gGT->numPlyrCurrGame + (needsBoss ? 1 : 0);
-}
-
-// Two ranks can use the same retail dancer. A pending transfer must finish
-// before the parser requests the next bank.
-static bool Music_LoadNextPodiumBank(const struct GameTracker *gGT, struct Bank *bank)
-{
-	while (sdata->bankPodiumStage < PODIUM_RANK_COUNT)
-	{
-		const int rank = sdata->bankPodiumStage++;
-		const int dance = Podium_RetailDanceID(gGT, rank);
-		if (!dance) { continue; }
-		const int id = HOWL_BANK_CRASH_DANCE + (dance - STATIC_CRASHDANCE);
-		bool loaded = false;
-		for (int i = 0; i < GAME_AUDIO_BANK_COUNT; i++)
-		{
-			if (GAME_AUDIO_BANKS[i].bankID == id) { loaded = true; break; }
-		}
-		if (!loaded && Bank_Load(id, bank)) { return true; }
-	}
-	return false;
 }
 
 u32 Music_AsyncParseBanks(void)
@@ -291,6 +271,11 @@ u32 Music_AsyncParseBanks(void)
 
 	// Finish Default8 Bank, start Character Bank
 	case 2:
+		if (level >= GEM_STONE_VALLEY && level < INTRO_RACE_TODAY)
+		{
+			if (!Music_HubBanksReady(gGT)) { return 0; }
+			break;
+		}
 
 		if (Bank_AssignSpuAddrs() == 0)
 		{
@@ -324,7 +309,7 @@ u32 Music_AsyncParseBanks(void)
 					}
 
 					// load bank for character
-					index = data.characterIDs[sdata->bankCount] + 0x37;
+					index = HOWL_BANK_CRASH_DRIVER + data.characterIDs[sdata->bankCount];
 					goto LOAD_BANK;
 				}
 			}
@@ -335,7 +320,7 @@ u32 Music_AsyncParseBanks(void)
 				// load 5 banks, one for each driver
 				if (sdata->bankCount < 5)
 				{
-					index = data.characterIDs[sdata->bankCount] + 0x37;
+					index = HOWL_BANK_CRASH_DRIVER + data.characterIDs[sdata->bankCount];
 
 				LOAD_BANK:
 
@@ -348,28 +333,6 @@ u32 Music_AsyncParseBanks(void)
 			}
 		}
 
-		// if adventure arena
-		else if (level < INTRO_RACE_TODAY)
-		{
-			if (sdata->bankCount == 0)
-			{
-				if ((sdata->bankLoad54 != 0) ||
-
-				    // characterID is special character
-				    (PURA < data.characterIDs[0]))
-				{
-					goto LAB_8002e178;
-				}
-
-				// bank = characterID + 0x37
-				index = data.characterIDs[0] + 0x37;
-
-				// load bank
-				goto LOAD_BANK;
-			}
-
-			if (gGT->podiumRewardID != NOFUNC && Music_LoadNextPodiumBank(gGT, &thisBank)) { return 0; }
-		}
 		break;
 
 	// Finish Character Bank, Start Level Song Bank
