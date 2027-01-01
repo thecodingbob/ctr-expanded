@@ -340,10 +340,17 @@ void Chaos_Reset(void)
 	memset(&sdata->chaosRuntime, 0, sizeof(sdata->chaosRuntime));
 }
 
-static bool Chaos_UsesIdentityCrisis(const struct GameTracker *gGT)
+// Loading runs before live readiness checks can consult the prepared resources.
+static bool Chaos_NeedsResourcesFor(ChaosEffectId effect)
 {
 	const struct ChaosSettings *settings = &sdata->chaosSettings;
-	return !gGT->boolDemoMode && settings->armed && settings->effects[CHAOS_EFFECT_IDENTITY_CRISIS] &&
+	return settings->alwaysOn[effect] ||
+	       (settings->trigger != CHAOS_TRIGGER_NONE && settings->effects[effect] && !settings->blockedByAlwaysOn[effect]);
+}
+
+static bool Chaos_UsesIdentityCrisis(const struct GameTracker *gGT)
+{
+	return !gGT->boolDemoMode && sdata->chaosSettings.armed && Chaos_NeedsResourcesFor(CHAOS_EFFECT_IDENTITY_CRISIS) &&
 	       ChaosGate_IsRaceEligible(gGT->gameMode1 & ~(PAUSE_ALL | LOADING), OVERLAY_INDEX_RACING_OR_BATTLE, true);
 }
 
@@ -433,21 +440,18 @@ void Chaos_BeginRace(struct GameTracker *gGT)
 	// Initialization may precede unpausing; GO gates updates, not race setup.
 	const bool eligible = sdata->chaosSettings.armed && !gGT->boolDemoMode &&
 	    ChaosGate_IsRaceEligible(gGT->gameMode1 & ~(PAUSE_ALL | LOADING), gGT->overlayIndex_Threads, true);
-	const struct ChaosSettings *settings = &sdata->chaosSettings;
-	const bool usesDemoCamera = settings->effects[CHAOS_EFFECT_DIRECTORS_CUT] || settings->alwaysOn[CHAOS_EFFECT_DIRECTORS_CUT];
-	if (eligible && usesDemoCamera && Chaos_EffectFitsRace(gGT, CHAOS_EFFECT_DIRECTORS_CUT))
-	{
-		CAM_PrepareDemoCamera(gGT->level1);
-	}
 	if (!eligible)
 	{
 		Chaos_PublishEffects();
 		return;
 	}
 	sdata->chaosRuntime.raceInitialized = true;
-	if (settings->alwaysOn[CHAOS_EFFECT_TILT_PANIC] || settings->effects[CHAOS_EFFECT_TILT_PANIC] ||
-	    settings->effects[CHAOS_EFFECT_SHUFFLE_HAPPENS] || settings->effects[CHAOS_EFFECT_WRONG_ORCHESTRA] ||
-	    settings->effects[CHAOS_EFFECT_EARLY_VERDICT])
+	if (Chaos_NeedsResourcesFor(CHAOS_EFFECT_DIRECTORS_CUT) && Chaos_EffectFitsRace(gGT, CHAOS_EFFECT_DIRECTORS_CUT))
+	{
+		CAM_PrepareDemoCamera(gGT->level1);
+	}
+	if (Chaos_NeedsResourcesFor(CHAOS_EFFECT_TILT_PANIC) || Chaos_NeedsResourcesFor(CHAOS_EFFECT_SHUFFLE_HAPPENS) ||
+	    Chaos_NeedsResourcesFor(CHAOS_EFFECT_WRONG_ORCHESTRA) || Chaos_NeedsResourcesFor(CHAOS_EFFECT_EARLY_VERDICT))
 	{
 		Music_PreloadCatalog();
 	}

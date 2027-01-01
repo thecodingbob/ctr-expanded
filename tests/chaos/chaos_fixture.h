@@ -484,7 +484,8 @@ void Music_Shuffle(enum MusicShuffleTarget target, uint32_t random)
 	if (target == MUSIC_SHUFFLE_BANK) { s_bankChanges++; }
 	else { s_shuffles++; }
 }
-void Music_PreloadCatalog(void) {}
+static int s_musicPreloads;
+void Music_PreloadCatalog(void) { s_musicPreloads++; }
 void Music_PlayTemporary(uint64_t song) { s_requestedSong = song; s_musicRequests++; }
 void Music_RestoreAssignment(void) { s_musicRestores++; }
 unsigned int SpuSetReverbVoice(int enabled, unsigned int voices)

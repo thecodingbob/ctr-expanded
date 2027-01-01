@@ -216,6 +216,29 @@ static void StartDemo(struct CameraDC *camera)
 	ShowShot(camera);
 }
 
+static void TestResourceSelection(void)
+{
+	CTR_TEST_SECTION("only reachable effects request race resources");
+	SetupWorld();
+	struct ChaosSettings *settings = &sdata->chaosSettings;
+	settings->trigger = CHAOS_TRIGGER_NONE;
+	settings->effects[CHAOS_EFFECT_IDENTITY_CRISIS] = true;
+	settings->effects[CHAOS_EFFECT_TILT_PANIC] = true;
+	settings->alwaysOn[CHAOS_EFFECT_GROUNDED] = true;
+	ChaosEffect_BuildExclusions(settings->alwaysOn, settings->blockedByAlwaysOn);
+	s_musicPreloads = 0;
+	Main_BeginRaceSystems(&s_tracker);
+	CTR_TEST_CHECK(!Chaos_UsesIdentityCrisis(&s_tracker) && !CAM_HasDemoShots() && !s_musicPreloads,
+	               "None ignores retained model, camera and music preferences");
+	settings->trigger = CHAOS_TRIGGER_INTERVAL;
+	settings->alwaysOn[CHAOS_EFFECT_CLASSIC_GTA] = true;
+	ChaosEffect_BuildExclusions(settings->alwaysOn, settings->blockedByAlwaysOn);
+	Main_BeginRaceSystems(&s_tracker);
+	CTR_TEST_CHECK(Chaos_UsesIdentityCrisis(&s_tracker) && !CAM_HasDemoShots() && s_musicPreloads == 1,
+	               "Classic GTA blocks only the unused cinematic shots");
+	Main_ResetRaceSystems();
+}
+
 static void TestPermanentIntro(void)
 {
 	CTR_TEST_SECTION("permanent Director's Cut lets the chase camera finish the fly-in");
@@ -306,6 +329,7 @@ int main(void)
 	TestLevelCameras();
 	TestHandover();
 	TestPermanentIntro();
+	TestResourceSelection();
 	TestTitleDemos();
 	return CtrTest_Summary();
 }
