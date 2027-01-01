@@ -478,6 +478,28 @@ static void TestAwardVoice(void)
 	CTR_TEST_CHECK(s_voice == -1 && s_stops == stops, "multiple prizes neither announce one prize nor interrupt XA");
 }
 
+static void TestPodiumDanceFiles(void)
+{
+	CTR_TEST_SECTION("retail dance selection before model loading");
+	Reset(BOSS_CUTSCENES_UNSKIPPABLE, -1, CS_WAIT_INPUT);
+	s_tracker.podium_modelIndex_First = STATIC_OXIDEDANCE;
+	s_tracker.podium_modelIndex_Second = STATIC_OXIDEDANCE;
+	s_tracker.podium_modelIndex_Third = STATIC_OXIDEDANCE;
+	CTR_TEST_CHECK(!Podium_RetailDanceCandidate(&s_tracker, PODIUM_RANK_FIRST), "Oxide has no victory file");
+	CTR_TEST_CHECK(Podium_RetailDanceCandidate(&s_tracker, PODIUM_RANK_SECOND) == STATIC_OXIDEDANCE,
+	               "a solo runner-up still loads Oxide's loss file");
+	s_tracker.podium_secondPlaceCelebrates = true;
+	CTR_TEST_CHECK(!Podium_RetailDanceCandidate(&s_tracker, PODIUM_RANK_SECOND),
+	               "a winning co-op teammate never queues Oxide's empty victory file");
+	CTR_TEST_CHECK(Podium_RetailDanceCandidate(&s_tracker, PODIUM_RANK_THIRD) == STATIC_OXIDEDANCE,
+	               "the third rank still loads Oxide's loss file");
+	s_tracker.podium_modelIndex_Second = STATIC_PAPUDANCE;
+	CTR_TEST_CHECK(Podium_RetailDanceCandidate(&s_tracker, PODIUM_RANK_SECOND) == STATIC_PAPUDANCE,
+	               "a teammate with a victory dance keeps it");
+	sdata->podiumModelKind[PODIUM_RANK_SECOND] = PODIUM_MODEL_CUSTOM_POSE;
+	CTR_TEST_CHECK(!Podium_RetailDanceCandidate(&s_tracker, PODIUM_RANK_SECOND), "a loaded custom pose needs no retail file");
+}
+
 static void TestPodiumDanceBanks(void)
 {
 	CTR_TEST_SECTION("dance banks follow the model admitted for each rank");
@@ -551,6 +573,7 @@ static void TestPodiumLoop(void)
 int main(void)
 {
 	TestPodiumLoop();
+	TestPodiumDanceFiles();
 	TestPodiumDanceBanks();
 	TestModesAndPrompt();
 	TestAllAutomaticSkips();

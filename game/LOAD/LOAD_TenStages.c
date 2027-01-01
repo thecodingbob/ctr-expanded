@@ -117,13 +117,11 @@ static void LOAD_NativeAudio_SetStateAfterBankReload(u32 state)
 
 static void LOAD_QueueRetailDances(struct BigHeader *bigfile, const struct GameTracker *gGT, int variant)
 {
-	if (g_config.skipPodiumCeremonies) { return; }
 	struct Model **models = &data.podiumModel_firstPlace;
 	for (int rank = 0; rank < PODIUM_RANK_COUNT; rank++)
 	{
-		int modelID = Podium_RankModelID(gGT, rank);
-		// Oxide has no winning dance.
-		if (models[rank] || !modelID || (rank == PODIUM_RANK_FIRST && modelID == STATIC_OXIDEDANCE)) { continue; }
+		const int modelID = Podium_RetailDanceCandidate(gGT, rank);
+		if (!modelID) { continue; }
 		int first = Podium_RankCelebrates(gGT, rank) ? BI_DANCEMODELWIN : BI_DANCEMODELLOSE;
 		int file = first + variant + (modelID - STATIC_CRASHDANCE) * LOAD_PODIUM_MODEL_FILE_STRIDE;
 		LOAD_AppendQueue(bigfile, LT_GETADDR, file, &models[rank], LOAD_QUEUE_CALLBACK_SET_POINTER);
