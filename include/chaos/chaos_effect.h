@@ -252,6 +252,23 @@ static inline bool ChaosEffect_Replaces(ChaosEffectId starting, ChaosEffectId ru
 	return false;
 }
 
+// A new permanent choice takes precedence over any incompatible selection.
+static inline void ChaosEffect_SetAlwaysOn(bool *alwaysOn, ChaosEffectId effect, bool on)
+{
+	if (!ChaosEffect_CanStayOn(effect))
+	{
+		return;
+	}
+	for (int id = 0; on && id < CHAOS_EFFECT_COUNT; id++)
+	{
+		if (alwaysOn[id] && (ChaosEffect_Replaces(effect, (ChaosEffectId)id) || ChaosEffect_Replaces((ChaosEffectId)id, effect)))
+		{
+			alwaysOn[id] = false;
+		}
+	}
+	alwaysOn[effect] = on;
+}
+
 static inline void ChaosEffect_BuildExclusions(const bool *alwaysOn, bool *blocked)
 {
 	for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)

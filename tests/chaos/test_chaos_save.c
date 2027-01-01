@@ -319,7 +319,21 @@ static void TestAlwaysOnEncoding(void)
 	CTR_TEST_CHECK_EQ(allowed, 35, "the current catalogue has 35 permanent choices");
 	memset(saved.v4.alwaysOnBits, 0xff, sizeof(saved.v4.alwaysOnBits));
 	ChaosSave_Decode(&saved, &live);
-	CTR_TEST_CHECK_EQ(ChaosEffect_CountEnabled(live.alwaysOn), allowed, "ignore invalid permanent bits on load");
+	CTR_TEST_CHECK(live.alwaysOn[CHAOS_EFFECT_SMALL_KART_ENERGY] && !live.alwaysOn[CHAOS_EFFECT_BIG_KART_ENERGY],
+	               "the later catalogue entry wins a conflicting pair");
+	for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)
+	{
+		if (!live.alwaysOn[id])
+		{
+			continue;
+		}
+		CTR_TEST_CHECK(ChaosEffect_CanStayOn((ChaosEffectId)id), "ignore invalid permanent bits on load");
+		for (int other = 0; other < CHAOS_EFFECT_COUNT; other++)
+		{
+			CTR_TEST_CHECK(!live.alwaysOn[other] || !ChaosEffect_Replaces((ChaosEffectId)id, (ChaosEffectId)other),
+			               "a damaged slot cannot enable incompatible permanent effects");
+		}
+	}
 }
 
 int main(void)

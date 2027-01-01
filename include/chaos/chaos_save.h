@@ -57,7 +57,11 @@ static inline void ChaosSave_Decode(const struct ChaosSettingsSaved *saved, stru
 	{
 		const u8 bit = (u8)(1u << (id % 8));
 		settings->effects[id] = ChaosEffect_Def((ChaosEffectId)id) != NULL && (saved->effectBits[id / 8] & bit) != 0;
-		settings->alwaysOn[id] = v4 && (saved->v4.alwaysOnBits[id / 8] & bit) != 0 && ChaosEffect_CanStayOn((ChaosEffectId)id);
+		// Replay in catalogue order so the higher ID wins a conflicting pair.
+		if (v4 && (saved->v4.alwaysOnBits[id / 8] & bit) != 0)
+		{
+			ChaosEffect_SetAlwaysOn(settings->alwaysOn, (ChaosEffectId)id, true);
+		}
 	}
 	settings->enabledCount = (u8)ChaosEffect_CountEnabled(settings->effects);
 	ChaosEffect_BuildExclusions(settings->alwaysOn, settings->blockedByAlwaysOn);

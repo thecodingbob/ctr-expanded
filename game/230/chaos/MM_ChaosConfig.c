@@ -422,22 +422,10 @@ static ChaosEffectId Chaos_AlwaysOnForRow(int row)
 	return row >= 0 && row < sdata->chaosMenu.numAlwaysOn ? sdata->chaosMenu.visibleAlwaysOn[row] : CHAOS_EFFECT_NONE;
 }
 
-// Turning an effect on turns off the ones it cannot run with.
 static void Chaos_SetAlwaysOn(ChaosEffectId effect, bool on)
 {
 	bool *alwaysOn = sdata->chaosSettings.alwaysOn;
-	if (effect == CHAOS_EFFECT_NONE)
-	{
-		return;
-	}
-	for (int id = 0; on && id < CHAOS_EFFECT_COUNT; id++)
-	{
-		if (ChaosEffect_Replaces(effect, (ChaosEffectId)id) || ChaosEffect_Replaces((ChaosEffectId)id, effect))
-		{
-			alwaysOn[id] = false;
-		}
-	}
-	alwaysOn[effect] = on;
+	ChaosEffect_SetAlwaysOn(alwaysOn, effect, on);
 	ChaosEffect_BuildExclusions(alwaysOn, sdata->chaosSettings.blockedByAlwaysOn);
 	Chaos_RefreshEffectRows();
 }
