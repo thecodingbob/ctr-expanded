@@ -816,6 +816,34 @@ static void TestSessionSetup(void)
 	CTR_TEST_CHECK_EQ(s_testLevel, -1, "the Adventure test shortcut is unavailable in session setup");
 }
 
+static void TestHiddenPermanentChoices(void)
+{
+	const int modes[] = {BATTLE_MODE, ARCADE_MODE | CRYSTAL_CHALLENGE};
+	for (int i = 0; i < (int)len(modes); i++)
+	{
+		EnterSetup();
+		s_tracker.gameMode1 = ARCADE_MODE | MAIN_MENU;
+		MM_ChaosConfig_OpenSession();
+		Chaos_SetAlwaysOn(CHAOS_EFFECT_DIRECTORS_CUT, true);
+		Chaos_SetAlwaysOn(CHAOS_EFFECT_MIRROR_MIRROR, true);
+		const struct ChaosSettings before = sdata->chaosSettings;
+		s_tracker.gameMode1 = modes[i];
+		struct RectMenu pause = {0};
+		MM_ChaosConfig_OpenReadOnly(&pause);
+		CTR_TEST_CHECK(!memcmp(&before, &sdata->chaosSettings, sizeof(before)), "pause preserves hidden choices");
+		s_tracker.gameMode1 |= ADVENTURE_MODE | MAIN_MENU;
+		MM_ChaosConfig_OnEnter();
+		CTR_TEST_CHECK(sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_DIRECTORS_CUT], "Adventure rules span multiple events");
+		s_tracker.gameMode1 = modes[i] | MAIN_MENU;
+		MM_ChaosConfig_OpenSession();
+		CTR_TEST_CHECK(!sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_DIRECTORS_CUT] &&
+		               !sdata->chaosSettings.blockedByAlwaysOn[CHAOS_EFFECT_CLASSIC_GTA], "hidden permanent camera no longer blocks Classic GTA");
+		CTR_TEST_CHECK(sdata->chaosMenu.selectedAlwaysOn == 1 && sdata->chaosSettings.blockedByAlwaysOn[CHAOS_EFFECT_TOTALLY_SOBER],
+		               "visible permanent rules still apply");
+		CTR_TEST_CHECK(!memcmp(before.effects, sdata->chaosSettings.effects, sizeof(before.effects)), "timed preferences survive mode changes");
+	}
+}
+
 static void TestAlwaysOnSetup(void)
 {
 	CTR_TEST_SECTION("the None trigger hides rows without losing the cursor");
@@ -1418,6 +1446,7 @@ int main(void)
 	TestChaosRaceShortcut();
 	TestSessionSetup();
 	TestAlwaysOnSetup();
+	TestHiddenPermanentChoices();
 	TestPersonalDistributionSetup();
 	TestAdventureDistributionSetup();
 	TestAdventureHubRules();

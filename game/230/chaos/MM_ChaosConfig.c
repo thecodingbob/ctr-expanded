@@ -315,6 +315,8 @@ static void Chaos_BuildEffectRows(void)
 	                     ? ADVENTURE_MODE : tracker->gameMode1 & ~MAIN_MENU;
 	const int bots = LOAD_PredictRaceFieldSize(mode, tracker->cup.cupID, players) - players;
 	const int characters = CustomCharacter_RosterCount();
+	const bool session = state->sessionSetup && (mode & ADVENTURE_MODE) == 0;
+	bool changed = false;
 	state->numEffects = 0;
 	state->numAlwaysOn = 0;
 
@@ -323,6 +325,11 @@ static void Chaos_BuildEffectRows(void)
 		const ChaosEffectId effect = (ChaosEffectId)id;
 		if (!ChaosEvent_EffectFits(effect, mode, players, bots, characters))
 		{
+			if (session && sdata->chaosSettings.alwaysOn[id])
+			{
+				sdata->chaosSettings.alwaysOn[id] = false;
+				changed = true;
+			}
 			continue;
 		}
 		if (state->returnMenu == NULL || sdata->chaosSettings.effects[id])
@@ -333,6 +340,10 @@ static void Chaos_BuildEffectRows(void)
 		{
 			state->visibleAlwaysOn[state->numAlwaysOn++] = effect;
 		}
+	}
+	if (changed)
+	{
+		ChaosEffect_BuildExclusions(sdata->chaosSettings.alwaysOn, sdata->chaosSettings.blockedByAlwaysOn);
 	}
 }
 

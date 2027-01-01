@@ -145,8 +145,9 @@ The menu also hides effects that do not fit the event. Duration limits apply onl
   Bot effects and shared effects such as Silent Movie apply once across the event.
 - Adventure hubs keep permanent effects running. Triggers and bot effects only run in races.
   Director's Cut, Anxious Mask and Bottomless Bag are disabled in hubs.
-- An Adventure file stores the choice. In Arcade, VS and Battle it is kept until the game closes
-  or an Adventure file is created or loaded.
+- An Adventure file stores your choices across events. Opening Arcade, VS or Battle setup
+  turns off Always On effects that the new event hides. Your timed effect preferences stay
+  intact until the game closes or you create or load an Adventure file.
 
 ## Effects
 
