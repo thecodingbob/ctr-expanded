@@ -48,13 +48,27 @@ bool Chaos_HasEnabledPlayer(void)
 	return false;
 }
 
+static bool Chaos_ScopeTargetsDriver(enum ChaosEffectScope scope, const struct Driver *driver)
+{
+	return driver != NULL &&
+	       (driver->actionsFlagSet & ACTION_RACE_FINISHED) == 0 &&
+	       (scope != CHAOS_SCOPE_HUMANS || Chaos_IsPlayerEnabled(driver->driverID)) &&
+	       ChaosEffect_AppliesToDriver(scope, driver->driverID, sdata->gGT->numPlyrCurrGame);
+}
+
 static bool Chaos_TargetsDriver(ChaosEffectId effect, const struct Driver *driver)
 {
 	const ChaosEffectDef *def = ChaosEffect_Def(effect);
-	return def != NULL && driver != NULL &&
-	       (driver->actionsFlagSet & ACTION_RACE_FINISHED) == 0 &&
-	       (def->scope != CHAOS_SCOPE_HUMANS || Chaos_IsPlayerEnabled(driver->driverID)) &&
-	       ChaosEffect_AppliesToDriver(def->scope, driver->driverID, sdata->gGT->numPlyrCurrGame);
+	return def != NULL && Chaos_ScopeTargetsDriver(def->scope, driver);
+}
+
+struct ChaosPlayerRuntime *Chaos_HumanPoolForDriver(const struct Driver *driver)
+{
+	if (!Chaos_ScopeTargetsDriver(CHAOS_SCOPE_HUMANS, driver))
+	{
+		return NULL;
+	}
+	return &sdata->chaosRuntime.players[Chaos_UsesPersonalPools() ? driver->driverID : 0];
 }
 
 bool Chaos_UsesPersonalPools(void)
@@ -452,6 +466,7 @@ static void Chaos_RemoveActivation(int player, int index, s32 elapsedSinceEndMS)
 	int remaining = pool->numActive - index - 1;
 	memmove(&pool->active[index], &pool->active[index + 1], remaining * sizeof(pool->active[0]));
 	pool->active[--pool->numActive] = (struct ChaosActivation){0};
+	pool->input.valid = false;
 	Chaos_OnEffectDeactivated(&activation, player, elapsedSinceEndMS);
 }
 
@@ -552,6 +567,7 @@ bool Chaos_ActivateForPlayer(ChaosEffectId effect, s32 durationMS, int player)
 			Chaos_EarlyVerdict(sdata->gGT);
 		}
 		pool->active[pool->numActive++] = activation;
+		pool->input.valid = false;
 	}
 	Chaos_ApplyOneOff(&activation, player);
 	if (instant)

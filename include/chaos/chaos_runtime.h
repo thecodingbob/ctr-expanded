@@ -106,10 +106,21 @@ struct ChaosIdentity
 	s32 transformRemainingMS;
 };
 
+struct ChaosInputEffects
+{
+	bool valid;
+	bool remap;
+	bool mirror;
+	bool sabotage;
+	bool butterfingers;
+	int wobbleIndex;
+};
+
 struct ChaosPlayerRuntime
 {
 	struct ChaosActivation active[CHAOS_MAX_ACTIVATIONS];
 	int numActive;
+	struct ChaosInputEffects input;
 	struct ChaosActivation instantNotices[CHAOS_MAX_INSTANT_NOTICES];
 	int numInstantNotices;
 	s32 intervalRemainingMS;

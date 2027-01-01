@@ -254,6 +254,66 @@ static void TestPersonalConflictsAndRefresh(void)
 	CTR_TEST_CHECK_EQ(Chaos_GravityForDriver(&s_humans[2]), 100, "the original deadline is unchanged");
 }
 
+static void TestPersonalInputOrder(void)
+{
+	CTR_TEST_SECTION("personal input remaps before braking and fires before the ghost filter");
+	SetupPersonalWorld(0, 2);
+	struct Driver *driver = &s_humans[1];
+	driver->heldItemID = HELD_ITEM_TNT;
+	CTR_TEST_CHECK(Chaos_ActivateForPlayer(CHAOS_EFFECT_SABOTAGE, 1000, 1), "disable braking first");
+	CTR_TEST_CHECK(Chaos_ActivateForPlayer(CHAOS_EFFECT_WHO_BOUND_THIS, 1000, 1), "shuffle controls second");
+	CTR_TEST_CHECK(Chaos_ActivateForPlayer(CHAOS_EFFECT_BUTTERFINGERS, 1000, 1), "arm the held item");
+	CTR_TEST_CHECK(Chaos_ActivateForPlayer(CHAOS_EFFECT_MIRROR_MIRROR, 1000, 1), "mirror steering");
+	sdata->chaosRuntime.controls[1] = (struct ChaosControlShuffle){
+		.destination = {CHAOS_CONTROL_ITEM, CHAOS_CONTROL_BRAKE, CHAOS_CONTROL_HOP_LEFT, CHAOS_CONTROL_HOP_RIGHT},
+	};
+	Tick(CHAOS_BUTTERFINGERS_DELAY_MS);
+	const struct GamepadBuffer raw = {.stickLX = 100, .buttonsHeldCurrFrame = BTN_CIRCLE};
+	struct GamepadBuffer pad = raw;
+	Chaos_ApplyInputRules(driver, &pad);
+	CTR_TEST_CHECK(pad.stickLX == 156 && pad.buttonsHeldCurrFrame == 0 && (pad.buttonsTapped & BTN_CIRCLE),
+	               "remapped brake is suppressed and the forced item press is not remapped");
+	sdata->chaosRuntime.ghost[1] = true;
+	pad = raw;
+	Chaos_ApplyInputRules(driver, &pad);
+	CTR_TEST_CHECK((pad.buttonsTapped & BTN_CIRCLE) == 0, "ghost suppresses the forced press last");
+	sdata->chaosRuntime.ghost[1] = false;
+	pad = raw;
+	Chaos_ApplyInputRules(&s_humans[0], &pad);
+	CTR_TEST_CHECK(pad.stickLX == 100 && pad.buttonsHeldCurrFrame == BTN_CIRCLE && !pad.buttonsTapped,
+	               "the other controller stays untouched");
+	Tick(1000);
+	pad = raw;
+	Chaos_ApplyInputRules(driver, &pad);
+	CTR_TEST_CHECK(pad.stickLX == 100 && pad.buttonsHeldCurrFrame == BTN_CIRCLE && !pad.buttonsTapped,
+	               "expiry clears all four input effects");
+}
+
+static void TestPersonalSteeringChanges(void)
+{
+	CTR_TEST_SECTION("personal steering follows pool compaction and permanent rules");
+	SetupPersonalWorld(0, 2);
+	data.trigApprox[0] = (struct TrigTable){.sin = 0, .cos = FP(1.0)};
+	CTR_TEST_CHECK(Chaos_ActivateForPlayer(CHAOS_EFFECT_SABOTAGE, 100, 1), "the first slot expires early");
+	CTR_TEST_CHECK(Chaos_ActivateForPlayer(CHAOS_EFFECT_TOTALLY_SOBER, 2000, 1), "wobble starts in the second slot");
+	struct GamepadBuffer pad = {.stickLX = CHAOS_STICK_CENTER};
+	Chaos_ApplyInputRules(&s_humans[1], &pad);
+	Tick(CHAOS_WOBBLE_PERIOD_MS / 4);
+	Chaos_ApplyInputRules(&s_humans[1], &pad);
+	CTR_TEST_CHECK_EQ(pad.stickLX, 224, "wobble keeps its live phase after moving to the first slot");
+
+	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_MIRROR_MIRROR] = true;
+	sdata->chaosSettings.disabledPlayers[0] = true;
+	ChaosEffect_BuildExclusions(sdata->chaosSettings.alwaysOn, sdata->chaosSettings.blockedByAlwaysOn);
+	Chaos_BeginRace(&s_tracker);
+	Tick(16);
+	pad.stickLX = 100;
+	Chaos_ApplyInputRules(&s_humans[0], &pad);
+	CTR_TEST_CHECK_EQ(pad.stickLX, 100, "an excluded player keeps the original steering");
+	Chaos_ApplyInputRules(&s_humans[1], &pad);
+	CTR_TEST_CHECK_EQ(pad.stickLX, 156, "an included player gets permanent mirrored steering exactly once");
+}
+
 static void TestPersonalInputAndOneOff(void)
 {
 	CTR_TEST_SECTION("input and instant gifts use controller ownership rather than a global active flag");
@@ -922,6 +982,8 @@ int main(void)
 	TestPersonalIsolation();
 	TestPersonalConflictsAndRefresh();
 	TestPersonalInputAndOneOff();
+	TestPersonalInputOrder();
+	TestPersonalSteeringChanges();
 	TestPersonalCapacity();
 	TestPersonalScaleAndCamera();
 	TestPersonalNoticeCapacity();
