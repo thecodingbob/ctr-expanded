@@ -22,10 +22,16 @@ const char *LANG_GetString(s32 index)
 	return "PRESS START TO SKIP";
 }
 
+#include <game/Podium.c>
 // Use the real scene catalogue.
 #include <game/233/R233.c>
 #include <game/233/CS_ScriptCmd.c>
 #include <game/233/CS_Camera.c>
+
+b32 MainGameEnd_PodiumSharesWin(struct GameTracker *tracker)
+{
+	return tracker->podium_secondPlaceCelebrates;
+}
 
 char *CS_OVR233_TranslateRetailOpcodePointer(char *ptr)
 {
@@ -472,6 +478,42 @@ static void TestAwardVoice(void)
 	CTR_TEST_CHECK(s_voice == -1 && s_stops == stops, "multiple prizes neither announce one prize nor interrupt XA");
 }
 
+static void TestPodiumDanceBanks(void)
+{
+	CTR_TEST_SECTION("dance banks follow the model admitted for each rank");
+	Reset(BOSS_CUTSCENES_UNSKIPPABLE, -1, CS_WAIT_INPUT);
+	struct ModelHeader header = {.numAnimations = 1};
+	struct Model model = {.numHeaders = 1, .headers = &header};
+	s_tracker.podium_modelIndex_First = STATIC_PAPUDANCE;
+	s_tracker.podium_modelIndex_Second = STATIC_PAPUDANCE;
+	data.podiumModel_firstPlace = &model;
+	data.podiumModel_secondPlace = &model;
+	sdata->podiumModelKind[PODIUM_RANK_SECOND] = PODIUM_MODEL_CUSTOM_POSE;
+	CTR_TEST_CHECK(Podium_RetailDanceID(&s_tracker, PODIUM_RANK_FIRST) == STATIC_PAPUDANCE &&
+	                   !Podium_RetailDanceID(&s_tracker, PODIUM_RANK_SECOND),
+	               "a custom pose sharing the winner's base uses no dance bank");
+	CTR_TEST_CHECK(!Podium_RetailDanceID(&s_tracker, PODIUM_RANK_THIRD), "an empty rank requests no bank");
+	sdata->podiumModelKind[PODIUM_RANK_SECOND] = PODIUM_MODEL_KART;
+	CTR_TEST_CHECK(!Podium_RetailDanceID(&s_tracker, PODIUM_RANK_SECOND), "a kart stand-in uses no dance bank");
+	sdata->podiumModelKind[PODIUM_RANK_SECOND] = PODIUM_MODEL_RETAIL;
+	strcpy(sdata->customPodium[PODIUM_RANK_SECOND].identity, "failed-import");
+	CTR_TEST_CHECK(Podium_RetailDanceID(&s_tracker, PODIUM_RANK_SECOND) == STATIC_PAPUDANCE,
+	               "a failed custom load restores the original dance and its bank");
+	s_tracker.podium_modelIndex_Second = STATIC_OXIDEDANCE;
+	CTR_TEST_CHECK(Podium_RetailDanceID(&s_tracker, PODIUM_RANK_SECOND) == STATIC_OXIDEDANCE, "Oxide has a losing dance");
+	s_tracker.podium_secondPlaceCelebrates = true;
+	CTR_TEST_CHECK(!Podium_RetailDanceID(&s_tracker, PODIUM_RANK_SECOND), "a co-op win gives Oxide the default script");
+	header.numAnimations = 0;
+	CTR_TEST_CHECK(!Podium_RetailDanceID(&s_tracker, PODIUM_RANK_FIRST), "a static model uses no dance bank");
+	header.numAnimations = 1;
+	s_tracker.podiumRewardID = NOFUNC;
+	CTR_TEST_CHECK(!Podium_RetailDanceID(&s_tracker, PODIUM_RANK_FIRST), "a normal hub visit ignores previous podium ranks");
+	s_tracker.podiumRewardID = STATIC_KEY;
+	g_config.skipPodiumCeremonies = true;
+	CTR_TEST_CHECK(!Podium_RetailDanceID(&s_tracker, PODIUM_RANK_FIRST), "a skipped ceremony loads no dance banks");
+	data.podiumModel_firstPlace = data.podiumModel_secondPlace = NULL;
+}
+
 static void TestPodiumLoop(void)
 {
 	CTR_TEST_SECTION("custom podium loop");
@@ -509,6 +551,7 @@ static void TestPodiumLoop(void)
 int main(void)
 {
 	TestPodiumLoop();
+	TestPodiumDanceBanks();
 	TestModesAndPrompt();
 	TestAllAutomaticSkips();
 	TestPodiumExitRequestsLoadOnce();

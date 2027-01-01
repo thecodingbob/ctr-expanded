@@ -17,6 +17,22 @@ struct Model *Podium_RankModel(int rank)
 	return rank >= 0 && rank < PODIUM_RANK_COUNT ? (&data.podiumModel_firstPlace)[rank] : NULL;
 }
 
+int Podium_RetailDanceID(const struct GameTracker *gGT, int rank)
+{
+	if (gGT->podiumRewardID == NOFUNC || g_config.skipPodiumCeremonies) { return 0; }
+	const int id = Podium_RankModelID(gGT, rank);
+	if (id < STATIC_CRASHDANCE || id > STATIC_OXIDEDANCE || sdata->podiumModelKind[rank] != PODIUM_MODEL_RETAIL) { return 0; }
+	if (id == STATIC_OXIDEDANCE && Podium_RankCelebrates(gGT, rank)) { return 0; }
+
+	const struct Model *model = Podium_RankModel(rank);
+	if (model == NULL) { return 0; }
+	for (int i = 0; i < model->numHeaders; i++)
+	{
+		if (model->headers[i].numAnimations != 0) { return id; }
+	}
+	return 0;
+}
+
 void Podium_InitModels(struct GameTracker *gGT)
 {
 	gGT->podium_modelIndex_First = 0;

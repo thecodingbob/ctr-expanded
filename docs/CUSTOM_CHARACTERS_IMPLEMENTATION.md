@@ -391,6 +391,14 @@ Custom podium models play each animation once in index order, then loop back to
 the first. A one-frame pose lasts one animation tick. Missing and empty clips
 are skipped. Single clips keep the default loop and static models stay still.
 The base character's scripted pauses, rotations and effects are skipped.
+
+Stage 5 resolves custom models once, after the driver pack resets the model
+arena. Stage 7 queues retail dances only for ranks still missing a model.
+The last podium file callback finalizes the pointers before stage 8 parses
+the sound banks. HOWL and the cutscene share `Podium_RetailDanceID`. Only
+original dances request a dance bank, once per distinct dancer. A skipped
+ceremony requests none. Hub driver audio and victory music are separate.
+
 `CS_Podium_UpdateRankVisibility` likewise matches ranks by model when
 hiding the top two during the camera pan. Only drivers draw wheels, so each rank
 showing the HI model gets a tire stand-in thread with the base's wheel size.

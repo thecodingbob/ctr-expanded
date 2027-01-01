@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/Podium.h>
 #include <game/adventure-rules/AdventureSession.h>
 #include <platform/custom-tracks/native_track_library.h>
 static void Music_ApplyAssignment(bool resume);
@@ -123,9 +124,28 @@ static int Music_CharacterBankCount(const struct GameTracker *gGT)
 	return gGT->numPlyrCurrGame + (needsBoss ? 1 : 0);
 }
 
+// Two ranks can use the same retail dancer. A pending transfer must finish
+// before the parser requests the next bank.
+static bool Music_LoadNextPodiumBank(const struct GameTracker *gGT, struct Bank *bank)
+{
+	while (sdata->bankPodiumStage < PODIUM_RANK_COUNT)
+	{
+		const int rank = sdata->bankPodiumStage++;
+		const int dance = Podium_RetailDanceID(gGT, rank);
+		if (!dance) { continue; }
+		const int id = HOWL_BANK_CRASH_DANCE + (dance - STATIC_CRASHDANCE);
+		bool loaded = false;
+		for (int i = 0; i < GAME_AUDIO_BANK_COUNT; i++)
+		{
+			if (GAME_AUDIO_BANKS[i].bankID == id) { loaded = true; break; }
+		}
+		if (!loaded && Bank_Load(id, bank)) { return true; }
+	}
+	return false;
+}
+
 u32 Music_AsyncParseBanks(void)
 {
-	u8 bVar1;
 	u16 index;
 	u32 uVar4;
 	struct GameTracker *gGT = sdata->gGT;
@@ -348,47 +368,7 @@ u32 Music_AsyncParseBanks(void)
 				goto LOAD_BANK;
 			}
 
-			// if no podium reward, or all podium banks
-			// are loaded, then go to next "case 3:" stage
-			if (gGT->podiumRewardID == NOFUNC)
-			{
-				break; // 0
-			}
-			if (sdata->bankPodiumStage >= 3)
-			{
-				break;
-			}
-
-			switch (sdata->bankPodiumStage)
-			{
-			case 0:
-				bVar1 = gGT->podium_modelIndex_First;
-				break;
-
-			case 1:
-				if (gGT->podium_modelIndex_Second == 0)
-				{
-					goto PODIUM_STAGE_DONE;
-				}
-
-				bVar1 = gGT->podium_modelIndex_Second;
-				break;
-
-			default:
-				if (gGT->podium_modelIndex_Third == 0)
-				{
-					goto PODIUM_STAGE_DONE;
-				}
-
-				bVar1 = gGT->podium_modelIndex_Third;
-				break;
-			}
-
-			Bank_Load((u16)(bVar1 - 88), &thisBank);
-
-		PODIUM_STAGE_DONE:
-			sdata->bankPodiumStage++;
-			goto PARSE_FINISH;
+			if (gGT->podiumRewardID != NOFUNC && Music_LoadNextPodiumBank(gGT, &thisBank)) { return 0; }
 		}
 		break;
 

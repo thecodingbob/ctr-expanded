@@ -1555,15 +1555,6 @@ static void CS_Thread_BeginOpcode(struct CutsceneObj *cs)
 	    (s16)((((random >> CS_RANDOM_DURATION_SHIFT) & CS_RANDOM_DURATION_MASK) * ((meta->frameEnd - meta->frameStart) + 1)) >> FRACTIONAL_BITS);
 }
 
-static b32 CS_Thread_ModelAnimates(const struct Model *model)
-{
-	for (s32 i = 0; i < model->numHeaders; i++)
-	{
-		if (model->headers[i].numAnimations != 0) { return true; }
-	}
-	return false;
-}
-
 static struct Thread *CS_Thread_Create(s32 modelID, const char *name, struct CsThreadInitData *initData, s16 yawOffset,
                                        struct Thread *parent, int podiumRank)
 {
@@ -1574,7 +1565,6 @@ static struct Thread *CS_Thread_Create(s32 modelID, const char *name, struct CsT
 	u32 bucket;
 	s32 value;
 	struct Model *rankModel = podiumRank == CS_NO_PODIUM_RANK ? NULL : Podium_RankModel(podiumRank);
-	const bool custom = rankModel != NULL && sdata->podiumModelKind[podiumRank] != PODIUM_MODEL_RETAIL;
 
 	if (modelID == NOFUNC)
 	{
@@ -1647,9 +1637,10 @@ static struct Thread *CS_Thread_Create(s32 modelID, const char *name, struct CsT
 			CS_ScriptCmd_OpcodeAt(cs, CS_SCRIPT(introCutsceneOpcodes)[level - INTRO_RACE_TODAY]);
 		}
 	}
-	else if (custom || (rankModel != NULL && !CS_Thread_ModelAnimates(rankModel)))
+	else if (podiumRank != CS_NO_PODIUM_RANK && !Podium_RetailDanceID(GAME_TRACKER, podiumRank))
 	{
-		if (!custom || !CS_ScriptCmd_PodiumClip(cs->metadataMeta, &rankModel->headers[0], 0))
+		if (!rankModel || sdata->podiumModelKind[podiumRank] != PODIUM_MODEL_CUSTOM_POSE ||
+		    !CS_ScriptCmd_PodiumClip(cs->metadataMeta, &rankModel->headers[0], 0))
 		{
 			CS_ScriptCmd_OpcodeAt(cs, CS_SCRIPT(script_default));
 		}
