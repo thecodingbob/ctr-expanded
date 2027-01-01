@@ -1152,7 +1152,7 @@ static void TestAlwaysOn(void)
 	CTR_TEST_CHECK(!sdata->chaosRuntime.alwaysOn[CHAOS_EFFECT_DIRECTORS_CUT] &&
 	               !Chaos_IsEffectReady(CHAOS_EFFECT_CLASSIC_GTA, 0), "Classic GTA stays excluded in Crystal Challenge");
 
-	CTR_TEST_SECTION("Always On effects stop at the finish");
+	CTR_TEST_SECTION("Always On driver eligibility and stored kart scale at the finish");
 	EnableInputEffects();
 	sdata->chaosSettings.trigger = CHAOS_TRIGGER_EXTERNAL;
 	sdata->chaosSettings.effects[CHAOS_EFFECT_TOTALLY_SOBER] = true;
@@ -1179,9 +1179,9 @@ static void TestAlwaysOn(void)
 	first->actionsFlagSet |= ACTION_RACE_FINISHED;
 	CTR_TEST_CHECK(!Chaos_IsActiveForDriver(CHAOS_EFFECT_MIRROR_MIRROR, first) && Chaos_IsActiveForDriver(CHAOS_EFFECT_MIRROR_MIRROR, second), "only the finished player is released");
 	Tick(16);
-	CTR_TEST_CHECK(first->kartScale == 1 && second->kartScale == CHAOS_GIANT_SCALE, "and gets the normal kart size back");
+	CTR_TEST_CHECK(first->kartScale == CHAOS_GIANT_SCALE && second->kartScale == CHAOS_GIANT_SCALE, "finishing preserves the stored scale until reset");
 	Chaos_Reset();
-	CTR_TEST_CHECK(second->kartScale == 1 && !Chaos_IsActive(CHAOS_EFFECT_MIRROR_MIRROR), "leaving the race restores everything");
+	CTR_TEST_CHECK(first->kartScale == 1 && second->kartScale == 1 && !Chaos_IsActive(CHAOS_EFFECT_MIRROR_MIRROR), "leaving the race restores both karts");
 
 	CTR_TEST_SECTION("in the Adventure hub only Always On effects run");
 	SetupRace(CHAOS_TRIGGER_INTERVAL);

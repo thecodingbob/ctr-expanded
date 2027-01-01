@@ -743,24 +743,6 @@ static void Chaos_StartAlwaysOn(const struct GameTracker *gGT)
 	}
 }
 
-// Without a timer to end it, the size has to be given back at each player's own finish.
-static void Chaos_RestoreFinishedKartScale(const struct GameTracker *gGT)
-{
-	const bool *alwaysOn = sdata->chaosRuntime.alwaysOn;
-	if (!alwaysOn[CHAOS_EFFECT_BIG_KART_ENERGY] && !alwaysOn[CHAOS_EFFECT_SMALL_KART_ENERGY])
-	{
-		return;
-	}
-	for (int i = 0; i < gGT->numPlyrCurrGame && i < (int)len(gGT->drivers); i++)
-	{
-		struct Driver *driver = gGT->drivers[i];
-		if (driver != NULL && (driver->actionsFlagSet & ACTION_RACE_FINISHED) != 0)
-		{
-			Chaos_ResetKartScale(driver);
-		}
-	}
-}
-
 void Chaos_Update(struct GameTracker *gGT)
 {
 	if (!Chaos_RulesApply(gGT) || gGT->elapsedTimeMS <= 0)
@@ -768,7 +750,6 @@ void Chaos_Update(struct GameTracker *gGT)
 		return;
 	}
 	Chaos_StartAlwaysOn(gGT);
-	Chaos_RestoreFinishedKartScale(gGT);
 	// Triggers, timers and cooldowns belong to races.
 	if (!Chaos_IsRunning(gGT))
 	{
