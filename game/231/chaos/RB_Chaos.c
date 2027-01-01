@@ -130,20 +130,7 @@ static bool Chaos_IsRunningFor(ChaosEffectId effect, int player)
 
 static bool Chaos_HasActivation(ChaosEffectId effect);
 
-// An effect that is always on neither starts again nor gives way to another.
-static bool Chaos_BlockedByAlwaysOn(ChaosEffectId effect)
-{
-	for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)
-	{
-		if (sdata->chaosRuntime.alwaysOn[id] && (id == effect || ChaosEffect_Replaces(effect, (ChaosEffectId)id)))
-		{
-			return true;
-		}
-	}
-	return false;
-}
-
-bool Chaos_IsEffectReady(ChaosEffectId effect, int player)
+static bool Chaos_CanStartEffect(ChaosEffectId effect, int player)
 {
 	if (effect == CHAOS_EFFECT_DIRECTORS_CUT && !CAM_HasDemoShots()) { return false; }
 	if (effect == CHAOS_EFFECT_WRONG_ORCHESTRA && !Music_CanChangeBank()) { return false; }
@@ -153,8 +140,13 @@ bool Chaos_IsEffectReady(ChaosEffectId effect, int player)
 		if (Chaos_HasActivation(CHAOS_EFFECT_EARLY_VERDICT)) { return false; }
 		if (effect != CHAOS_EFFECT_TILT_PANIC && Chaos_HasActivation(CHAOS_EFFECT_TILT_PANIC)) { return false; }
 	}
-	return ChaosEffect_Def(effect) != NULL && !Chaos_BlockedByAlwaysOn(effect) && *Chaos_EffectCooldown(effect, player) <= 0 &&
+	return ChaosEffect_Def(effect) != NULL && *Chaos_EffectCooldown(effect, player) <= 0 &&
 	       !Chaos_IsRunningFor(effect, player) && Chaos_CanLaunchEffect(effect);
+}
+
+bool Chaos_IsEffectReady(ChaosEffectId effect, int player)
+{
+	return Chaos_CanStartEffect(effect, player) && !sdata->chaosSettings.blockedByAlwaysOn[effect];
 }
 
 static bool Chaos_BotEffectBlocked(void)
@@ -737,7 +729,7 @@ static void Chaos_StartAlwaysOn(const struct GameTracker *gGT)
 	{
 		const struct ChaosActivation activation = {.effect = (ChaosEffectId)id};
 		if (!sdata->chaosSettings.alwaysOn[id] || !ChaosEffect_CanStayOn(activation.effect) ||
-		    !Chaos_IsEffectReady(activation.effect, 0) ||
+		    !Chaos_CanStartEffect(activation.effect, 0) ||
 		    !ChaosEvent_EffectFits(activation.effect, gGT->gameMode1, gGT->numPlyrCurrGame, gGT->numBotsNextGame, characters))
 		{
 			continue;

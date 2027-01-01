@@ -260,6 +260,27 @@ static inline bool ChaosEffect_Replaces(ChaosEffectId starting, ChaosEffectId ru
 	return false;
 }
 
+static inline void ChaosEffect_BuildExclusions(const bool *alwaysOn, bool *blocked)
+{
+	for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)
+	{
+		blocked[id] = false;
+	}
+	for (int i = 0; i < CHAOS_ALWAYS_ON_EFFECT_COUNT; i++)
+	{
+		const ChaosEffectId permanent = s_chaosAlwaysOnEffects[i];
+		if (!alwaysOn[permanent])
+		{
+			continue;
+		}
+		blocked[permanent] = true;
+		for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)
+		{
+			blocked[id] |= ChaosEffect_Replaces((ChaosEffectId)id, permanent);
+		}
+	}
+}
+
 static inline const ChaosEffectDef *ChaosEffect_Def(ChaosEffectId id)
 {
 	if ((id < 0) || (id >= CHAOS_EFFECT_COUNT) || g_chaosEffectDefs[id].slug == NULL)

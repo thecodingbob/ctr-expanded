@@ -284,6 +284,8 @@ static void TestAlwaysOnEncoding(void)
 	}
 	memset(&saved, 0xff, sizeof(saved));
 	ChaosSave_Encode(&live, &saved);
+	CTR_TEST_CHECK(live.blockedByAlwaysOn[CHAOS_EFFECT_DIRECTORS_CUT] &&
+	               live.blockedByAlwaysOn[CHAOS_EFFECT_CLASSIC_GTA], "loading restores permanent and incompatible exclusions");
 	CTR_TEST_CHECK(memcmp(&saved, bytes, sizeof(saved)) == 0, "V4 round-trips the exact 24-byte wire fixture");
 
 	memset(live.alwaysOn, 0, sizeof(live.alwaysOn));

@@ -1142,11 +1142,34 @@ static void TestLocalizedVoiceFallback(void)
 
 static void TestAlwaysOn(void)
 {
+	CTR_TEST_SECTION("Adventure exclusions survive events without the configured permanent camera");
+	SetupRace(CHAOS_TRIGGER_INTERVAL);
+	s_tracker.gameMode1 = ADVENTURE_MODE | CRYSTAL_CHALLENGE;
+	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_DIRECTORS_CUT] = true;
+	ChaosEffect_BuildExclusions(sdata->chaosSettings.alwaysOn, sdata->chaosSettings.blockedByAlwaysOn);
+	Chaos_BeginRace(&s_tracker);
+	Tick(16);
+	CTR_TEST_CHECK(!sdata->chaosRuntime.alwaysOn[CHAOS_EFFECT_DIRECTORS_CUT] &&
+	               !Chaos_IsEffectReady(CHAOS_EFFECT_CLASSIC_GTA, 0), "Classic GTA stays excluded in Crystal Challenge");
+
 	CTR_TEST_SECTION("Always On effects stop at the finish");
+	EnableInputEffects();
+	sdata->chaosSettings.trigger = CHAOS_TRIGGER_EXTERNAL;
+	sdata->chaosSettings.effects[CHAOS_EFFECT_TOTALLY_SOBER] = true;
+	sdata->chaosSettings.enabledCount++;
+	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_MIRROR_MIRROR] = true;
+	ChaosEffect_BuildExclusions(sdata->chaosSettings.alwaysOn, sdata->chaosSettings.blockedByAlwaysOn);
+	Chaos_BeginRace(&s_tracker);
+	CTR_TEST_CHECK(strcmp(s_externalCatalogue, "grounded\n") == 0, "the initial catalogue excludes permanent effects and replacements");
+	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_MIRROR_MIRROR] = false;
+	ChaosEffect_BuildExclusions(sdata->chaosSettings.alwaysOn, sdata->chaosSettings.blockedByAlwaysOn);
+	Chaos_BeginRace(&s_tracker);
+	CTR_TEST_CHECK(strstr(s_externalCatalogue, "totally-sober") != NULL, "changing the rules restores compatible choices");
 	SetupRace(CHAOS_TRIGGER_NONE);
 	s_tracker.gameMode1 = ARCADE_MODE;
 	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_MIRROR_MIRROR] = true;
 	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_BIG_KART_ENERGY] = true;
+	ChaosEffect_BuildExclusions(sdata->chaosSettings.alwaysOn, sdata->chaosSettings.blockedByAlwaysOn);
 	Chaos_BeginRace(&s_tracker);
 	Tick(600000);
 	struct Driver *first = s_tracker.drivers[0];
@@ -1167,6 +1190,7 @@ static void TestAlwaysOn(void)
 	s_tracker.numPlyrCurrGame = 1;
 	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_BIG_KART_ENERGY] = true;
 	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_DIRECTORS_CUT] = true;
+	ChaosEffect_BuildExclusions(sdata->chaosSettings.alwaysOn, sdata->chaosSettings.blockedByAlwaysOn);
 	s_tracker.overlayIndex_Threads = OVERLAY_INDEX_PODIUMS;
 	Chaos_BeginRace(&s_tracker);
 	Tick(16);

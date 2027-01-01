@@ -678,6 +678,7 @@ struct ChaosSettings
 	u8 enabledCount;                  // how many entries below are on
 	bool effects[CHAOS_EFFECT_COUNT]; // one entry per effect, in enum order
 	bool alwaysOn[CHAOS_EFFECT_COUNT]; // on for the whole race, and in the Adventure hub
+	bool blockedByAlwaysOn[CHAOS_EFFECT_COUNT]; // derived from the configured rules, independent of the event
 	bool armed;
 	u8 distribution;                  // enum ChaosDistribution
 	u8 cooldownSeconds;               // zero disables cooldowns

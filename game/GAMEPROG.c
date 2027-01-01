@@ -571,6 +571,7 @@ void GAMEPROG_ResetChaosSettings(struct ChaosSettings *settings)
 	settings->armed = false;
 	settings->enabledCount = 0;
 	memset(settings->alwaysOn, 0, sizeof(settings->alwaysOn));
+	memset(settings->blockedByAlwaysOn, 0, sizeof(settings->blockedByAlwaysOn));
 
 	for (int i = 0; i < CHAOS_EFFECT_COUNT; i++)
 	{

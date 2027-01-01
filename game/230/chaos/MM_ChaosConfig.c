@@ -119,21 +119,43 @@ static const int s_chaosReadOnlyPageTitles[CHAOS_PAGE_COUNT] = {
 	[CHAOS_PAGE_ALWAYS_ON] = LNG_EXPANDED_CHAOS_ALWAYS_ON,
 };
 
-static int Chaos_CountAlwaysOn(void)
+static void Chaos_RefreshEffectRows(void)
 {
-	const struct ChaosMenuState *state = &sdata->chaosMenu;
-	int count = 0;
+	struct ChaosMenuState *state = &sdata->chaosMenu;
+	state->selectedAlwaysOn = 0;
 	for (int row = 0; row < state->numAlwaysOn; row++)
 	{
-		count += sdata->chaosSettings.alwaysOn[state->visibleAlwaysOn[row]];
+		const ChaosEffectId effect = state->visibleAlwaysOn[row];
+		if (sdata->chaosSettings.alwaysOn[effect])
+		{
+			state->selectedAlwaysOn++;
+		}
 	}
-	return count;
+
+	state->selectedEffects = 0;
+	int visible = 0;
+	for (int row = 0; row < state->numEffects; row++)
+	{
+		const ChaosEffectId effect = state->visibleEffects[row];
+		if (!sdata->chaosSettings.blockedByAlwaysOn[effect])
+		{
+			state->selectedEffects += sdata->chaosSettings.effects[effect];
+			if (state->returnMenu != NULL)
+			{
+				state->visibleEffects[visible++] = effect;
+			}
+		}
+	}
+	if (state->returnMenu != NULL)
+	{
+		state->numEffects = visible;
+	}
 }
 
 // The pause view names Always On only when something is on.
 static bool Chaos_ShowsAlwaysOn(void)
 {
-	return sdata->chaosMenu.returnMenu == NULL || Chaos_CountAlwaysOn() > 0;
+	return sdata->chaosMenu.returnMenu == NULL || sdata->chaosMenu.selectedAlwaysOn > 0;
 }
 
 // Without a trigger nothing starts, so the rules about starting effects mean nothing.
@@ -339,6 +361,7 @@ static void Chaos_OnEnter(struct RectMenu *returnMenu, bool sessionSetup)
 	};
 	FullScreenMenu_SetShadedFrame(returnMenu == NULL);
 	Chaos_BuildEffectRows();
+	Chaos_RefreshEffectRows();
 	Chaos_BuildSettingRows();
 }
 
@@ -360,22 +383,8 @@ static bool Chaos_CanConfirm(void)
 	{
 		return false;
 	}
-	if (Chaos_CountAlwaysOn() > 0)
-	{
-		return true;
-	}
-	if (sdata->chaosSettings.trigger == CHAOS_TRIGGER_NONE)
-	{
-		return false;
-	}
-	for (int row = 0; row < sdata->chaosMenu.numEffects; row++)
-	{
-		if (sdata->chaosSettings.effects[sdata->chaosMenu.visibleEffects[row]])
-		{
-			return true;
-		}
-	}
-	return false;
+	return sdata->chaosMenu.selectedAlwaysOn > 0 ||
+	       (sdata->chaosSettings.trigger != CHAOS_TRIGGER_NONE && sdata->chaosMenu.selectedEffects > 0);
 }
 
 bool MM_ChaosConfig_CanConfirm(void)
@@ -428,6 +437,8 @@ static void Chaos_SetAlwaysOn(ChaosEffectId effect, bool on)
 		}
 	}
 	alwaysOn[effect] = on;
+	ChaosEffect_BuildExclusions(alwaysOn, sdata->chaosSettings.blockedByAlwaysOn);
+	Chaos_RefreshEffectRows();
 }
 
 // The list pages have one on/off entry per row; their values are read and written through
@@ -472,6 +483,7 @@ static void Chaos_CommitListValue(enum ChaosPage page, int row, int value)
 	if ((value != 0) != ChaosEffect_IsEnabled(settings->effects, effect))
 	{
 		ChaosEffect_Toggle(settings->effects, &settings->enabledCount, effect);
+		sdata->chaosMenu.selectedEffects += value ? 1 : -1;
 	}
 }
 
@@ -498,8 +510,9 @@ static void Chaos_DrawRow(const void *context, int row, int y, bool selected, ui
 	{
 		const enum ChaosPage page = sdata->chaosMenu.page;
 		const ChaosEffectId effect = page == CHAOS_PAGE_ALWAYS_ON ? Chaos_AlwaysOnForRow(row) : Chaos_EffectForRow(row);
-		FullScreenMenu_DrawRowLabel(LANG_GetString(LNG_EXPANDED_CHAOS_EFFECT_BASE + effect), y, ot);
-		if (sdata->chaosMenu.returnMenu == NULL)
+		const bool enabled = page != CHAOS_PAGE_EFFECTS || !sdata->chaosSettings.blockedByAlwaysOn[effect];
+		FullScreenMenu_DrawRowLabelEnabled(LANG_GetString(LNG_EXPANDED_CHAOS_EFFECT_BASE + effect), enabled, y, ot);
+		if (enabled && sdata->chaosMenu.returnMenu == NULL)
 		{
 			FullScreenMenu_DrawRowValue(&s_chaosToggleRow, Chaos_ListValue(page, row), y, ot);
 		}
@@ -512,7 +525,7 @@ static void Chaos_DrawRow(const void *context, int row, int y, bool selected, ui
 		FullScreenMenu_DrawRowLabelEnabled(label, setting != CHAOS_SETTING_CONFIRM || Chaos_CanConfirm(), y, ot);
 		if (setting == CHAOS_SETTING_ALWAYS_ON)
 		{
-			const int count = Chaos_CountAlwaysOn();
+			const int count = sdata->chaosMenu.selectedAlwaysOn;
 			if (count > 0)
 			{
 				FullScreenMenu_DrawValueWithSuffix(count, "", y, ot);
@@ -637,7 +650,9 @@ static void MM_MenuProc_ChaosConfig(struct RectMenu *menu)
 	// Left and Right also flip the entries of the list pages.
 	const bool sideToggle = !readOnly && state->page != CHAOS_PAGE_SETTINGS &&
 	                        (pad->buttonsTapped & (BTN_LEFT | BTN_RIGHT)) != 0;
-	if (sideToggle || ((pad->buttonsTapped & (BTN_CROSS | BTN_CIRCLE)) != 0 && (!readOnly || effectsAction || alwaysOnAction || playersAction) && !confirmDisabled))
+	const bool blocked = state->page == CHAOS_PAGE_EFFECTS &&
+	                     ChaosEffect_IsEnabled(sdata->chaosSettings.blockedByAlwaysOn, Chaos_EffectForRow(selected));
+	if (!blocked && (sideToggle || ((pad->buttonsTapped & (BTN_CROSS | BTN_CIRCLE)) != 0 && (!readOnly || effectsAction || alwaysOnAction || playersAction) && !confirmDisabled)))
 	{
 		FullScreenMenu_PlayChoiceSound((u32)pad->buttonsTapped);
 		Chaos_ActivateRow(state, &selected, &finish);

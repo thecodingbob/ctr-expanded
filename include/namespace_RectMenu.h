@@ -272,6 +272,8 @@ struct ChaosMenuState
 	int alwaysOnRow;
 	// The effects the Effects page lists, in order; built once on entry.
 	ChaosEffectId visibleEffects[CHAOS_EFFECT_COUNT];
+	int selectedAlwaysOn;
+	int selectedEffects;
 	int numEffects;
 	// The same for the effects that can stay on for the whole race.
 	ChaosEffectId visibleAlwaysOn[CHAOS_EFFECT_COUNT];

@@ -742,6 +742,19 @@ static void TestCompatibleEffectRows(void)
 	}
 }
 
+static void SelectSetting(enum ChaosSetting setting)
+{
+	for (int row = 0; row < sdata->chaosMenu.numSettings; row++)
+	{
+		if (sdata->chaosMenu.visibleSettings[row] == setting)
+		{
+			MM_menuChaosConfig.rowSelected = row;
+			return;
+		}
+	}
+	CtrTest_Bail("the requested Chaos setting must be visible");
+}
+
 static void TestIncompatibleSelectionCannotConfirm(void)
 {
 	CTR_TEST_SECTION("hidden enabled effects cannot confirm a setup with no compatible selection");
@@ -755,8 +768,12 @@ static void TestIncompatibleSelectionCannotConfirm(void)
 	MM_menuChaosConfig.rowSelected = sdata->chaosMenu.numSettings - 1;
 	Frame(BTN_CROSS, 0);
 	CTR_TEST_CHECK(!Chaos_CanConfirm() && s_sessionFinishes == 0, "a bot-only selection cannot confirm Battle rules");
-	sdata->chaosSettings.effects[CHAOS_EFFECT_MIRROR_MIRROR] = true;
-	sdata->chaosSettings.enabledCount++;
+	SelectSetting(CHAOS_SETTING_EFFECTS);
+	Frame(BTN_CROSS, 0);
+	CTR_TEST_CHECK_EQ(Chaos_EffectForRow(0), CHAOS_EFFECT_MIRROR_MIRROR, "Mirror is available in Battle");
+	Frame(BTN_CROSS, 0);
+	Frame(BTN_TRIANGLE, 0);
+	SelectSetting(CHAOS_SETTING_CONFIRM);
 	Frame(BTN_CROSS, 0);
 	CTR_TEST_CHECK_EQ(s_sessionFinishes, 1, "a compatible selected effect enables Confirm");
 	struct RectMenu pause = {0};
@@ -793,19 +810,6 @@ static void TestSessionSetup(void)
 	CTR_TEST_CHECK_EQ(s_testLevel, -1, "the Adventure test shortcut is unavailable in session setup");
 }
 
-static void SelectSetting(enum ChaosSetting setting)
-{
-	for (int row = 0; row < sdata->chaosMenu.numSettings; row++)
-	{
-		if (sdata->chaosMenu.visibleSettings[row] == setting)
-		{
-			MM_menuChaosConfig.rowSelected = row;
-			return;
-		}
-	}
-	CtrTest_Bail("the requested Chaos setting must be visible");
-}
-
 static void TestAlwaysOnSetup(void)
 {
 	CTR_TEST_SECTION("the None trigger hides rows without losing the cursor");
@@ -818,8 +822,31 @@ static void TestAlwaysOnSetup(void)
 	CTR_TEST_CHECK(sdata->chaosSettings.trigger == CHAOS_TRIGGER_NONE &&
 	               sdata->chaosMenu.visibleSettings[MM_menuChaosConfig.rowSelected] == CHAOS_SETTING_TRIGGER, "the cursor stays on Trigger");
 	CTR_TEST_CHECK(!Chaos_CanConfirm(), "None with nothing on cannot start");
-	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_MIRROR_MIRROR] = true;
+	Chaos_SetAlwaysOn(CHAOS_EFFECT_MIRROR_MIRROR, true);
 	CTR_TEST_CHECK(Chaos_CanConfirm(), "one effect that stays on is enough");
+	Frame(BTN_RIGHT, 0);
+	SelectSetting(CHAOS_SETTING_EFFECTS);
+	Frame(BTN_CROSS, 0);
+	CTR_TEST_CHECK(sdata->chaosSettings.blockedByAlwaysOn[CHAOS_EFFECT_MIRROR_MIRROR] &&
+	               sdata->chaosSettings.blockedByAlwaysOn[CHAOS_EFFECT_TOTALLY_SOBER], "both duplicate and replacement are blocked");
+	CTR_TEST_CHECK_EQ(Chaos_EffectForRow(0), CHAOS_EFFECT_MIRROR_MIRROR, "blocked rows stay visible");
+	Frame(BTN_CROSS, 0);
+	CTR_TEST_CHECK(sdata->chaosSettings.effects[CHAOS_EFFECT_MIRROR_MIRROR], "blocked input preserves the original toggle");
+	Chaos_SetAlwaysOn(CHAOS_EFFECT_MIRROR_MIRROR, false);
+	Frame(BTN_CROSS, 0);
+	CTR_TEST_CHECK(!sdata->chaosSettings.effects[CHAOS_EFFECT_MIRROR_MIRROR] &&
+	               !sdata->chaosSettings.blockedByAlwaysOn[CHAOS_EFFECT_TOTALLY_SOBER], "removing the rule restores both choices");
+
+	Chaos_SetAlwaysOn(CHAOS_EFFECT_MIRROR_MIRROR, true);
+	Chaos_SetAlwaysOn(CHAOS_EFFECT_FAIR_MODE, true);
+	CTR_TEST_CHECK(sdata->chaosSettings.blockedByAlwaysOn[CHAOS_EFFECT_USE_THIS] &&
+	               sdata->chaosSettings.blockedByAlwaysOn[CHAOS_EFFECT_TOTALLY_SOBER], "one-way and mutual conflicts accumulate");
+	struct RectMenu pause = {0};
+	MM_ChaosConfig_OpenReadOnly(&pause);
+	for (int row = 0; row < sdata->chaosMenu.numEffects; row++)
+	{
+		CTR_TEST_CHECK(!sdata->chaosSettings.blockedByAlwaysOn[Chaos_EffectForRow(row)], "pause lists only compatible timed effects");
+	}
 }
 
 static void TestPersonalDistributionSetup(void)

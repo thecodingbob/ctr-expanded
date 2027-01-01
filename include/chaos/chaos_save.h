@@ -58,6 +58,7 @@ static inline void ChaosSave_Decode(const struct ChaosSettingsSaved *saved, stru
 	{
 		settings->alwaysOn[s_chaosAlwaysOnEffects[i]] = (saved->v4.alwaysOnBits[i / 8] & (1u << (i % 8))) != 0;
 	}
+	ChaosEffect_BuildExclusions(settings->alwaysOn, settings->blockedByAlwaysOn);
 }
 
 // Only these need V4. Other files stay V3, which older builds can read.
