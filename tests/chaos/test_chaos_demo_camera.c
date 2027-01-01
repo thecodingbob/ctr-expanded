@@ -216,6 +216,26 @@ static void StartDemo(struct CameraDC *camera)
 	ShowShot(camera);
 }
 
+static void TestPermanentIntro(void)
+{
+	CTR_TEST_SECTION("permanent Director's Cut lets the chase camera finish the fly-in");
+	SetupWorld();
+	s_tracker.numPlyrCurrGame = 1;
+	s_tracker.gameMode1 = ARCADE_MODE | START_OF_RACE;
+	s_tracker.trafficLightsTimer = 1;
+	sdata->chaosSettings.trigger = CHAOS_TRIGGER_NONE;
+	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_DIRECTORS_CUT] = true;
+	ChaosEffect_BuildExclusions(sdata->chaosSettings.alwaysOn, sdata->chaosSettings.blockedByAlwaysOn);
+	Main_BeginRaceSystems(&s_tracker);
+	struct CameraDC *camera = &s_tracker.cameraDC[0];
+	ShowShot(camera);
+	CTR_TEST_CHECK(HasNormalCamera(camera), "the intro retains control at checkpoint zero");
+	s_tracker.gameMode1 &= ~START_OF_RACE;
+	ShowShot(camera);
+	CTR_TEST_CHECK(camera->cameraMode == CAM_DEMO_MODE_LOOK_AT, "the first shot starts during the countdown");
+	Main_ResetRaceSystems();
+}
+
 static void TestHandover(void)
 {
 	CTR_TEST_SECTION("Director's Cut borrows the camera and gives it back");
@@ -285,6 +305,7 @@ int main(void)
 	TestBrokenMeshes();
 	TestLevelCameras();
 	TestHandover();
+	TestPermanentIntro();
 	TestTitleDemos();
 	return CtrTest_Summary();
 }

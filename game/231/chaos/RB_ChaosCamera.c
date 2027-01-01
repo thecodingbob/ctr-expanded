@@ -144,7 +144,9 @@ bool Chaos_HideCameraInstance(const struct PushBuffer *pushBuffer, const struct 
 
 bool Chaos_UsesDirectorsCut(const struct Driver *driver)
 {
-	return sdata->chaosRuntime.raceInitialized && driver != NULL && (driver->actionsFlagSet & ACTION_BOT) == 0 &&
+	// The chase camera finishes the fly-in and releases the starting lights.
+	return sdata->chaosRuntime.raceInitialized && (sdata->gGT->gameMode1 & START_OF_RACE) == 0 &&
+	       driver != NULL && (driver->actionsFlagSet & ACTION_BOT) == 0 &&
 	       Chaos_HasEffectForDriver(CHAOS_EFFECT_DIRECTORS_CUT, driver);
 }
 
