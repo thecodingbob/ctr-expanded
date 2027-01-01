@@ -50,9 +50,68 @@ void LOAD_FinishVramUploadNow(void) { s_vramReleases++; }
 int NativeReplayScheduler_IsCapturing(void) { return s_capturing; }
 bool NativeBench_Unpaced(void) { return s_unpaced; }
 
+#include <game/LOAD/LOAD_Callbacks.c>
+#include <game/LOAD/LOAD_Audio.c>
 #include <game/LOAD/LOAD_Pacing.c>
 
 static struct GameTracker s_tracker;
+static int s_bankPolls, s_restores, s_packSwaps, s_stateChanges;
+static int s_pack, s_state;
+
+u32 Music_AsyncParseBanks(void) { return ++s_bankPolls == 3; }
+void Cutscene_VolumeRestore(void) { s_restores++; }
+bool Music_IsPlaying(void) { return true; }
+void Voiceline_EmptyFunc(void) {}
+void Audio_SetState(u32 state) { (void)state; CtrTest_Bail("unexpected song restart"); }
+void Audio_SetState_Safe(int state) { s_stateChanges++; s_state = state; }
+void MEMPACK_SwapPacks(s32 index) { s_packSwaps++; s_pack = index; }
+void MEMPACK_ClearHighMem(void) { CtrTest_Bail("unexpected map cleanup"); }
+void LOAD_RunPtrMap(char *origin, int *patchArr, int numPtrs)
+{
+	(void)origin;
+	(void)patchArr;
+	(void)numPtrs;
+	CtrTest_Bail("unexpected level pointer map");
+}
+
+static void TestPodiumAudioResume(void)
+{
+	CTR_TEST_SECTION("stage 8 waits for banks after the final podium callback");
+	struct { u32 prefix; struct Model model; } retail = {.model.id = STATIC_PAPUDANCE};
+	struct Model custom = {.id = -1};
+	struct Model stands = {.id = -1};
+	struct LoadQueueSlot final = {.ptrDestination = &stands};
+	sdata->gGT = &s_tracker;
+	s_tracker.levelID = GEM_STONE_VALLEY;
+	s_tracker.podiumRewardID = STATIC_BIG1;
+	s_tracker.activeMempackIndex = LOAD_SECOND_SUBPACK_INDEX;
+	sdata->load_inProgress = 1;
+	data.podiumModel_firstPlace = (struct Model *)&retail;
+	data.podiumModel_secondPlace = &custom;
+	sdata->podiumModelKind[PODIUM_RANK_SECOND] = PODIUM_MODEL_CUSTOM_POSE;
+	LOAD_Callback_Podiums(&final);
+	CTR_TEST_CHECK(!sdata->load_inProgress && data.podiumModel_firstPlace == &retail.model &&
+	                   s_tracker.modelPtr[STATIC_PAPUDANCE] == &retail.model && data.podiumModel_secondPlace == &custom,
+	               "the callback resolves the retail header and preserves the custom pointer");
+	CTR_TEST_CHECK(!LOAD_FinishLevelAudio(&s_tracker, true, false) && !LOAD_FinishLevelAudio(&s_tracker, true, false),
+	               "two incomplete polls keep the loader in stage 8");
+	CTR_TEST_CHECK(!s_restores && !s_packSwaps && !s_stateChanges, "no hub or audio activation before the banks finish");
+	CTR_TEST_CHECK(LOAD_FinishLevelAudio(&s_tracker, true, false) && s_bankPolls == 3 &&
+	                   s_restores == 1 && s_packSwaps == 1 && s_pack == LOAD_SECOND_SUBPACK_INDEX &&
+	                   s_stateChanges == 1 && s_state == AUDIO_ADV_HUB_WAIT,
+	               "the successful poll restores the volume and hub pack once and activates podium audio");
+	CTR_TEST_CHECK(data.podiumModel_firstPlace == &retail.model && data.podiumModel_secondPlace == &custom,
+	               "resuming never reapplies file offsets");
+	s_tracker.podiumRewardID = NOFUNC;
+	CTR_TEST_CHECK(LOAD_FinishLevelAudio(&s_tracker, false, false) && s_bankPolls == 3 && s_packSwaps == 1 &&
+	                   s_state == AUDIO_ADV_HUB,
+	               "a normal hub visit uses the banks already finished at stage 6");
+	s_tracker.levelID = CRASH_COVE;
+	CTR_TEST_CHECK(LOAD_FinishLevelAudio(&s_tracker, false, false) && s_stateChanges == 2,
+	               "an ordinary track has no stage 8 audio change");
+	data.podiumModel_firstPlace = data.podiumModel_secondPlace = data.podiumModel_podiumStands = NULL;
+	s_tracker.modelPtr[STATIC_PAPUDANCE] = NULL;
+}
 
 static void Run(int loadingScreen, int levelID, int xaState)
 {
@@ -175,5 +234,6 @@ int main(void)
 	s_stall = true;
 	Run(LOADING_SCREEN_FADE, CRASH_COVE, XA_IDLE);
 	CTR_TEST_CHECK_EQ(s_stageCalls, LOAD_MAX_STEPS_PER_FRAME, "the frame is bounded");
+	TestPodiumAudioResume();
 	return CtrTest_Summary();
 }

@@ -118,6 +118,7 @@
 #include "LOAD/LOAD_HubRoute.c"
 #include "LOAD/LOAD_Overlays.c"
 #include "LOAD/LOAD_ArenaIcons.c"
+#include "LOAD/LOAD_Audio.c"
 #include "LOAD/LOAD_TenStages.c"
 #include "LOAD/LOAD_Pacing.c"
 #include "LOAD/LOAD_Level.c"

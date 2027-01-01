@@ -95,26 +95,6 @@ static void LOAD_RankDigits(struct GameTracker *gGT, struct BigHeader *bigfile)
 	}
 }
 
-static void LOAD_NativeAudio_SetStateAfterBankReload(u32 state)
-{
-	int isSameLatchedState = sdata->audioState == (s16)state;
-	int isStoppedSong0State = (state == AUDIO_STOP_ALL) || (state == AUDIO_ADV_HUB) || (state == AUDIO_GARAGE_ENTRY);
-
-	if (!Music_IsPlaying() && isSameLatchedState && isStoppedSong0State)
-	{
-		// NOTE(aalhendi): Native can arrive here after LOAD_TenStages
-		// stopped song-0 CSEQ music for a bank reload while the retail
-		// audio-state latch still matches. Re-enter the same CSEQ state
-		// so post-load menu/hub music is started again.
-		Voiceline_EmptyFunc();
-		Audio_SetState(state);
-		sdata->audioState = (s16)state;
-		return;
-	}
-
-	Audio_SetState_Safe(state);
-}
-
 static void LOAD_QueueRetailDances(struct BigHeader *bigfile, const struct GameTracker *gGT, int variant)
 {
 	struct Model **models = &data.podiumModel_firstPlace;
@@ -147,13 +127,6 @@ static void LOAD_PreparePodiumModels(const struct GameTracker *gGT)
 			sdata->podiumModelKind[rank] = pose ? PODIUM_MODEL_CUSTOM_POSE : PODIUM_MODEL_KART;
 		}
 	}
-}
-
-static bool LOAD_FinishSoundBanks(void)
-{
-	if (!Music_AsyncParseBanks()) { return false; }
-	Cutscene_VolumeRestore();
-	return true;
 }
 
 // A preview capture is never heard, so it keeps the boot banks too.
@@ -753,69 +726,8 @@ int LOAD_TenStages(struct GameTracker *gGT, int loadingStage, struct BigHeader *
 		break;
 	}
 	case 8:
-	{
-		if (podium)
-		{
-			if (!boolPlayMusicDuringLoading && !LOAD_FinishSoundBanks()) { return loadingStage; }
-			MEMPACK_SwapPacks(gGT->activeMempackIndex);
-		}
-
-		// Level ID
-		int currentLevelID = gGT->levelID;
-		int audioState;
-
-		// Main Menu
-		if (currentLevelID == MAIN_MENU_LEVEL)
-		{
-			audioState = AUDIO_GARAGE_ENTRY;
-		LAB_800346b0:
-			LOAD_NativeAudio_SetStateAfterBankReload(audioState);
-			return loadingStage + 1;
-		}
-
-		// One of the maps on Adventure Arena
-		if ((u32)(currentLevelID - GEM_STONE_VALLEY) < LOAD_ADV_HUB_COUNT)
-		{
-			audioState = AUDIO_ADV_HUB_WAIT;
-
-			// podium reward
-			if (gGT->podiumRewardID == NOFUNC) // 0
-			{
-				audioState = AUDIO_ADV_HUB;
-			}
-			goto LAB_800346b0;
-		}
-
-		// oxide intro
-		if (currentLevelID == INTRO_RACE_TODAY)
-		{
-			audioState = LOAD_POSTLOAD_AUDIO_OXIDE_INTRO;
-			goto LAB_800346b0;
-		}
-
-		// Start the looping credits theme once for both sections.
-		if (currentLevelID == CREDITS_CRASH)
-		{
-			audioState = AUDIO_STOP_ALL;
-			goto LAB_800346b0;
-		}
-
-		// Naughty Dog Box
-		if (currentLevelID == NAUGHTY_DOG_CRATE)
-		{
-			audioState = LOAD_POSTLOAD_AUDIO_NDBOX;
-			goto LAB_800346b0;
-		}
-
-		// stop/pause cseq music
-		audioState = AUDIO_LOADING;
-
-		if ((u32)(currentLevelID - OXIDE_ENDING) < LOAD_OUTRO_CUTSCENE_COUNT)
-		{
-			goto LAB_800346b0;
-		}
+		if (!LOAD_FinishLevelAudio(gGT, podium, boolPlayMusicDuringLoading)) { return loadingStage; }
 		break;
-	}
 	case 9:
 	{
 		// Let voice reads overlap level files and model builds until the final audio gate.
