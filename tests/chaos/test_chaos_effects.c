@@ -279,7 +279,7 @@ static void TestMyPlanetNeedsMe(void)
 	CTR_TEST_CHECK_EQ(s_launchConversions[2], 0, "bots do not receive the launch");
 	CTR_TEST_CHECK(human.reserves == 500 && human.heldItemID == HELD_ITEM_POTION, "launch preserves inventory and boost reserves");
 	CTR_TEST_CHECK(human.jump_CooldownMS == 100 && human.jump_CoyoteTimerMS == 0, "the one-off impulse does not rewrite normal hop eligibility");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 0, "the launch occupies no timed slot");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 0, "the launch occupies no timed slot");
 	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numInstantNotices, 1, "the launch creates an instant announcement");
 	Tick(100);
 	CTR_TEST_CHECK_EQ(s_launchConversions[0], 1, "later Chaos updates do not repeat the launch");
@@ -292,7 +292,7 @@ static void TestMyPlanetNeedsMe(void)
 	Chaos_Activate(CHAOS_EFFECT_SUNDAY_DRIVER, 5000);
 	Chaos_Activate(CHAOS_EFFECT_FAIR_MODE, 5000);
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_MY_PLANET_NEEDS_ME, 1000), "launch still works at full timed capacity");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, CHAOS_MAX_ACTIVATIONS, "launch preserves unrelated timed effects");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, CHAOS_MAX_ACTIVATIONS, "launch preserves unrelated timed effects");
 	CTR_TEST_CHECK(s_launchVelocity[0].y > 27576 && s_launchVelocity[0].y < 33090, "Sunday Driver increases the launch impulse within the speed limit");
 	CTR_TEST_CHECK_EQ(Chaos_GravityForDriver(&human), 200, "Low Gravity combines with Sunday Driver during flight");
 	Chaos_Activate(CHAOS_EFFECT_HEAVY_METAL, 5000);
@@ -388,7 +388,7 @@ static void TestWhoBoundThis(void)
 	sdata->chaosSettings.effects[CHAOS_EFFECT_WHO_BOUND_THIS] = true;
 	sdata->chaosSettings.enabledCount++;
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_WHO_BOUND_THIS, 3 * CHAOS_CONTROL_SHUFFLE_MAX_MS), "the control shuffle activates as a timed effect");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].active[0].remainingMS, CHAOS_CONTROL_SHUFFLE_MAX_MS, "the catalogue caps the shuffle duration");
+	CTR_TEST_CHECK_EQ(TickingEntry(&sdata->chaosRuntime.players[0], 0)->remainingMS, CHAOS_CONTROL_SHUFFLE_MAX_MS, "the catalogue caps the shuffle duration");
 	for (int player = 0; player < 2; player++)
 	{
 		unsigned int seen = 0;
@@ -576,7 +576,7 @@ static void TestTrySomethingNew(void)
 	               memcmp(&crashMetadata, &data.MetaDataCharacters[CRASH_BANDICOOT], sizeof(crashMetadata)) == 0 &&
 	               memcmp(&cocoMetadata, &data.MetaDataCharacters[COCO_BANDICOOT], sizeof(cocoMetadata)) == 0,
 	               "characters and shared character metadata remain unchanged");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 1, "the class change takes no timed slot and preserves Low Gravity");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 1, "the class change takes no timed slot and preserves Low Gravity");
 	Tick(4000);
 	CTR_TEST_CHECK_EQ(human.const_Speed_ClassStat, data.metaPhys[0].value[current] * 150 / 100, "notice expiry does not restore the old class");
 	bool sawCustomMax = current == CUSTOM_MAX;
@@ -700,7 +700,7 @@ static void TestIdentityCrisis(void)
 	               human.posCurr.x == 10 && human.posCurr.y == 20 && human.posCurr.z == 30 && human.kartState == KS_SPINNING,
 	               "identity and class changes preserve inventory, motion, reserves and damage state");
 	CTR_TEST_CHECK_EQ(s_characterModelReads, expectedReads, "activations perform no further asset reads");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 1, "transformations preserve the timed effect without taking a slot");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 1, "transformations preserve the timed effect without taking a slot");
 	CTR_TEST_CHECK_EQ(s_transformationSmokeCount, 20 * CHAOS_TRANSFORM_SMOKE_COUNT * 2, "each human receives a complete smoke cloud");
 	human.kartScale = 2.0f;
 	partner.kartScale = 0.5f;
@@ -1066,9 +1066,8 @@ static void TestKingCrimson(void)
 	world.racers.drivers[3].botData.aiPhysics.speedLinear = 0;
 	const struct Driver humans[2] = {world.racers.drivers[0], world.racers.drivers[1]};
 	const struct Driver stopped = world.racers.drivers[3];
-	const struct ChaosActivation active = {.effect = CHAOS_EFFECT_FLY_ME_TO_THE_MOON, .remainingMS = 5432, .elapsedMS = 876};
-	sdata->chaosRuntime.players[0].active[0] = active;
-	sdata->chaosRuntime.players[0].numActive = 1;
+	const struct ChaosActivation active = {.active = true, .effect = CHAOS_EFFECT_FLY_ME_TO_THE_MOON, .remainingMS = 5432, .elapsedMS = 876};
+	Chaos_StoreActivation(&sdata->chaosRuntime.players[0], active);
 	s_tracker.elapsedEventTime = 12000;
 	s_tracker.frozenTimeRemaining = 3000;
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_KING_CRIMSON, 1000), "King Crimson activates as an instant effect");
@@ -1084,7 +1083,7 @@ static void TestKingCrimson(void)
 	CTR_TEST_CHECK(bot->reserves == 2345 && bot->turbo_outsideTimer == 400 && bot->clockReceive == 4567 &&
 	               bot->squishTimer == 987 && bot->heldItemID == HELD_ITEM_MISSILE_3X && s_tracker.frozenTimeRemaining == 3000,
 	               "boost fuel, damage, inventory and frozen race-clock duration do not consume skipped time");
-	CTR_TEST_CHECK(sdata->chaosRuntime.players[0].numActive == 1 && memcmp(&active, sdata->chaosRuntime.players[0].active, sizeof(active)) == 0,
+	CTR_TEST_CHECK(sdata->chaosRuntime.players[0].numTimed == 1 && memcmp(&active, &sdata->chaosRuntime.players[0].effects[active.effect], sizeof(active)) == 0,
 	               "instant activation preserves existing Chaos timers and uses no timed slot");
 	CTR_TEST_CHECK(Chaos_UsesTimePalette() && !Chaos_IsTimeStopped(), "the short palette treatment does not freeze simulation");
 	CTR_TEST_CHECK_EQ(s_clockSounds, 1, "the shared clock cue plays once");
@@ -1281,7 +1280,7 @@ static void TestTeleport(void)
 	world.racers.drivers[1].axisRotationY = 0x100;
 	const struct Driver bot = world.racers.drivers[2];
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_YARDRAT_TRAINING, 1000), "Teleport activates as an instant effect");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 0, "Teleport does not occupy a timed slot");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 0, "Teleport does not occupy a timed slot");
 	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numInstantNotices, 1, "Teleport announces once across both humans");
 	for (int i = 0; i < 2; i++)
 	{
@@ -1311,10 +1310,15 @@ static void TestTeleport(void)
 		{.effect = CHAOS_EFFECT_SUNDAY_DRIVER, .remainingMS = 5000},
 		{.effect = CHAOS_EFFECT_FAIR_MODE, .remainingMS = 5000},
 	};
-	memcpy(sdata->chaosRuntime.players[0].active, fullSlots, sizeof(fullSlots));
-	sdata->chaosRuntime.players[0].numActive = CHAOS_MAX_ACTIVATIONS;
+	struct ChaosPlayerRuntime *fullPool = &sdata->chaosRuntime.players[0];
+	for (int i = 0; i < CHAOS_MAX_ACTIVATIONS; i++)
+	{
+		Chaos_StoreActivation(fullPool, fullSlots[i]);
+	}
+	struct ChaosActivation beforeTeleport[CHAOS_EFFECT_COUNT];
+	memcpy(beforeTeleport, fullPool->effects, sizeof(beforeTeleport));
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_YARDRAT_TRAINING, 1000) &&
-	               memcmp(sdata->chaosRuntime.players[0].active, fullSlots, sizeof(fullSlots)) == 0,
+	               memcmp(fullPool->effects, beforeTeleport, sizeof(beforeTeleport)) == 0,
 	               "Teleport works at full timed capacity without changing existing activations");
 
 	CTR_TEST_SECTION("Teleport follows the retail branch selection and otherwise takes the main route");
@@ -1466,7 +1470,7 @@ static void TestDefectiveTeleport(void)
 		CTR_TEST_CHECK_EQ(driver->distanceToFinish_curr, 4800, "progress moves backwards");
 		CTR_TEST_CHECK((driver->actionsFlagSet & ACTION_BEHIND_START_LINE) == 0, "staying within the lap carries no line penalty");
 		CTR_TEST_CHECK(driver->lastValid == &s_teleportGround, "the rescue anchor is the road at the destination");
-		CTR_TEST_CHECK(s_identitySounds == sounds + 1 && sdata->chaosRuntime.players[0].numActive == 0,
+		CTR_TEST_CHECK(s_identitySounds == sounds + 1 && sdata->chaosRuntime.players[0].numTimed == 0,
 		               "the instant teleport plays its sound once and takes no timed slot");
 		left |= x < 2400;
 		right |= x > 2400;
@@ -1814,11 +1818,10 @@ static void TestPersonalViewportHud(void)
 					players > 2 ? SCREEN_WIDTH / 2 : SCREEN_WIDTH,
 					players > 1 ? SCREEN_HEIGHT / 2 : SCREEN_HEIGHT};
 				struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
-				pool->numActive = CHAOS_MAX_ACTIVATIONS;
 				pool->numInstantNotices = CHAOS_MAX_INSTANT_NOTICES;
 				for (int i = 0; i < CHAOS_MAX_ACTIVATIONS; i++)
 				{
-					pool->active[i] = (struct ChaosActivation){.effect = CHAOS_EFFECT_MIRROR_MIRROR + i, .remainingMS = 10000};
+					Chaos_StoreActivation(pool, (struct ChaosActivation){.effect = CHAOS_EFFECT_MIRROR_MIRROR + i, .remainingMS = 10000});
 				}
 				for (int i = 0; i < CHAOS_MAX_INSTANT_NOTICES; i++)
 				{
@@ -1842,10 +1845,12 @@ static void TestPersonalViewportHud(void)
 				CTR_TEST_CHECK(strcmp(s_drawText[row], LANG_GetString(LNG_EXPANDED_CHAOS_EFFECT_BASE + entries[row % UI_CHAOS_MAX_ENTRIES]->effect)) == 0, "personal rows show only the effect name, without redundant controller prefixes");
 			}
 			// Presentation fixtures isolate cross-pool visibility from activation eligibility.
-			sdata->chaosRuntime.players[0].active[3].effect = CHAOS_EFFECT_ARENA_CHAMPIONS;
+			Chaos_RemoveActivation(0, 3, 0);
+			Chaos_StoreActivation(&sdata->chaosRuntime.players[0], (struct ChaosActivation){.effect = CHAOS_EFFECT_ARENA_CHAMPIONS, .remainingMS = 10000});
 			if (players > 1)
 			{
-				sdata->chaosRuntime.players[1].active[3].effect = CHAOS_EFFECT_ZA_WARUDO;
+				Chaos_RemoveActivation(1, 3, 0);
+				Chaos_StoreActivation(&sdata->chaosRuntime.players[1], (struct ChaosActivation){.effect = CHAOS_EFFECT_ZA_WARUDO, .remainingMS = 10000});
 			}
 			for (int player = 0; player < players; player++)
 			{
@@ -1913,8 +1918,7 @@ static void TestPersonalViewportHud(void)
 	{
 		s_tracker.pushBuffer[player].rect = (RECT){player * SPLIT_RIGHT_X, 0, SPLIT_COLUMN_WIDTH, SPLIT_HEIGHT};
 		struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
-		pool->numActive = 1;
-		pool->active[0] = (struct ChaosActivation){.effect = CHAOS_EFFECT_SMALL_KART_ENERGY, .remainingMS = 10000};
+		Chaos_StoreActivation(pool, (struct ChaosActivation){.effect = CHAOS_EFFECT_SMALL_KART_ENERGY, .remainingMS = 10000});
 	}
 	DrawNotice();
 	CTR_TEST_CHECK(s_noticeDraws == 2 && s_drawY[0] == UI_CHAOS_LIST_MULTIPLAYER_TOP && s_drawY[1] >= UI_CTR_VERTICAL_BOTTOM,
@@ -1954,11 +1958,9 @@ static void TestExcludedPlayerHud(void)
 	sdata->chaosSettings.disabledPlayers[1] = true;
 	sdata->chaosSettings.disabledPlayers[3] = true;
 	struct ChaosPlayerRuntime *first = &sdata->chaosRuntime.players[0];
-	first->numActive = 2;
-	first->active[0] = (struct ChaosActivation){.effect = CHAOS_EFFECT_MIRROR_MIRROR, .remainingMS = 1000};
-	first->active[1] = (struct ChaosActivation){.effect = CHAOS_EFFECT_ARENA_CHAMPIONS, .remainingMS = 1000};
-	sdata->chaosRuntime.players[2].numActive = 1;
-	sdata->chaosRuntime.players[2].active[0] = (struct ChaosActivation){.effect = CHAOS_EFFECT_ZA_WARUDO, .remainingMS = 1000};
+	Chaos_StoreActivation(first, (struct ChaosActivation){.effect = CHAOS_EFFECT_MIRROR_MIRROR, .remainingMS = 1000});
+	Chaos_StoreActivation(first, (struct ChaosActivation){.effect = CHAOS_EFFECT_ARENA_CHAMPIONS, .remainingMS = 1000});
+	Chaos_StoreActivation(&sdata->chaosRuntime.players[2], (struct ChaosActivation){.effect = CHAOS_EFFECT_ZA_WARUDO, .remainingMS = 1000});
 	static struct DB buffer;
 	u32 uiOT[5] = {0};
 	buffer.otMem.uiOT = uiOT;
@@ -2036,7 +2038,7 @@ static void TestPersonalTimeStopAudio(void)
 		for (int owner = 0; owner < humans; owner++)
 		{
 			SeedPersonalTimeStop(&world, humans, owner);
-			sdata->chaosRuntime.players[owner].numActive = 0;
+			ClearTestActivations(&sdata->chaosRuntime.players[owner]);
 			struct ChannelStats channels[CHAOS_MAX_HUMAN_PLAYERS + 1] = {0};
 			Voiceline_PoolClear();
 			for (int slot = 0; slot <= humans; slot++)
@@ -2252,10 +2254,10 @@ static void TestTimeStop(void)
 	sdata->chaosSettings.enabledCount++;
 	Chaos_Activate(CHAOS_EFFECT_FLY_ME_TO_THE_MOON, 30000);
 	Tick(32);
-	const struct ChaosActivation gravity = sdata->chaosRuntime.players[0].active[0];
+	const struct ChaosActivation gravity = *TickingEntry(&sdata->chaosRuntime.players[0], 0);
 	const int interval = sdata->chaosRuntime.players[0].intervalRemainingMS;
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_ZA_WARUDO, 30000), "time stop activates alongside an existing modifier");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].active[1].remainingMS, 10000, "time stop is capped at ten seconds");
+	CTR_TEST_CHECK_EQ(TickingEntry(&sdata->chaosRuntime.players[0], 1)->remainingMS, 10000, "time stop is capped at ten seconds");
 	CTR_TEST_CHECK(Chaos_IsTimeStopped(), "time stop freezes the world immediately on activation");
 	CTR_TEST_CHECK_EQ(s_clockSounds, 1, "the clock cue plays on activation");
 	Tick(100);
@@ -2282,18 +2284,18 @@ static void TestTimeStop(void)
 	}
 	Tick(8640);
 	CTR_TEST_CHECK_EQ(s_timeStopTickSounds, 6, "ticking stops after six sounds throughout the rest of time stop");
-	CTR_TEST_CHECK(memcmp(&gravity, &sdata->chaosRuntime.players[0].active[0], sizeof(gravity)) == 0,
+	CTR_TEST_CHECK(memcmp(&gravity, TickingEntry(&sdata->chaosRuntime.players[0], 0), sizeof(gravity)) == 0,
 	               "other activation duration, phase and notice clocks stay unchanged");
 	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].intervalRemainingMS, interval, "the automatic trigger clock stays frozen");
 	s_tracker.gameMode1 |= PAUSE_1;
 	Tick(5000);
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].active[1].remainingMS, 200, "game pause also suspends time-stop expiry");
+	CTR_TEST_CHECK_EQ(TickingEntry(&sdata->chaosRuntime.players[0], 1)->remainingMS, 200, "game pause also suspends time-stop expiry");
 	s_tracker.gameMode1 &= ~PAUSE_1;
 	Tick(200);
 	CTR_TEST_CHECK(!Chaos_IsTimeStopped(), "time stop ends on its own clock");
 	CTR_TEST_CHECK_EQ(s_timeStopCrateSounds, 1, "expiry does not repeat the delayed cue");
 	Tick(32);
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].active[0].remainingMS, gravity.remainingMS - 32,
+	CTR_TEST_CHECK_EQ(TickingEntry(&sdata->chaosRuntime.players[0], 0)->remainingMS, gravity.remainingMS - 32,
 	                  "other effects resume by one ordinary frame without accumulated catch-up");
 
 	CTR_TEST_SECTION("time stop freezes bots while preserving human driving and weapons");
@@ -2628,7 +2630,7 @@ static void TestWobbleSteering(void)
 	CTR_TEST_CHECK(!Chaos_IsActive(CHAOS_EFFECT_TOTALLY_SOBER), "Inverted Steering immediately deactivates conflicting Wobble entries");
 	Tick(500);
 	CTR_TEST_CHECK_EQ(PreparedSteering(&human, &pad), 64, "expiry of Inverted Steering returns to live input without reviving Wobble");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 0, "replaced effects do not remain dormant in the activation queue");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 0, "replaced effects do not remain dormant in the activation queue");
 	EnableWobble();
 	Chaos_Activate(CHAOS_EFFECT_MIRROR_MIRROR, 4000);
 	Chaos_Activate(CHAOS_EFFECT_TOTALLY_SOBER, 1000);
@@ -2649,18 +2651,18 @@ static void TestWobbleSteering(void)
 	Chaos_Activate(CHAOS_EFFECT_FLY_ME_TO_THE_MOON, 5000);
 	Chaos_Activate(CHAOS_EFFECT_FAIR_MODE, 5000);
 	Tick(500);
-	const struct ChaosActivation firstHop = sdata->chaosRuntime.players[0].active[0];
-	const struct ChaosActivation gravity = sdata->chaosRuntime.players[0].active[2];
-	const struct ChaosActivation items = sdata->chaosRuntime.players[0].active[3];
+	const struct ChaosActivation firstHop = *TickingEntry(&sdata->chaosRuntime.players[0], 0);
+	const struct ChaosActivation gravity = *TickingEntry(&sdata->chaosRuntime.players[0], 2);
+	const struct ChaosActivation items = *TickingEntry(&sdata->chaosRuntime.players[0], 3);
 	CTR_TEST_CHECK(!Chaos_Activate(CHAOS_EFFECT_TOTALLY_SOBER, 0), "invalid activation cannot cancel conflicting running effects");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 4, "a rejected conflict replacement preserves all running activations");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 4, "a rejected conflict replacement preserves all running activations");
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_TOTALLY_SOBER, 1000), "a conflicting replacement can activate even when all four slots were occupied");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 4, "replacement removes the conflicting effect before adding the new activation");
-	CTR_TEST_CHECK(memcmp(&firstHop, &sdata->chaosRuntime.players[0].active[0], sizeof(firstHop)) == 0,
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 4, "replacement removes the conflicting effect before adding the new activation");
+	CTR_TEST_CHECK(memcmp(&firstHop, TickingEntry(&sdata->chaosRuntime.players[0], 0), sizeof(firstHop)) == 0,
 	    "replacement preserves the first unrelated activation and its timers");
-	CTR_TEST_CHECK(memcmp(&gravity, &sdata->chaosRuntime.players[0].active[1], sizeof(gravity)) == 0,
+	CTR_TEST_CHECK(memcmp(&gravity, TickingEntry(&sdata->chaosRuntime.players[0], 1), sizeof(gravity)) == 0,
 	    "replacement preserves unrelated gravity and its ordering");
-	CTR_TEST_CHECK(memcmp(&items, &sdata->chaosRuntime.players[0].active[2], sizeof(items)) == 0,
+	CTR_TEST_CHECK(memcmp(&items, TickingEntry(&sdata->chaosRuntime.players[0], 2), sizeof(items)) == 0,
 	    "replacement preserves unrelated item restrictions");
 }
 
@@ -3077,7 +3079,7 @@ static void TestWumpaDrain(void)
 	TickAndApplyDrivers(2000);
 	CTR_TEST_CHECK_EQ(human.numWumpas, 8, "the expiry frame applies no additional drain");
 	CTR_TEST_CHECK_EQ(partner.numWumpas, 4, "an activation removed at exact expiry cannot apply another pulse");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 0, "the drain activation expires normally");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 0, "the drain activation expires normally");
 	TickAndApplyDrivers(4000);
 	CTR_TEST_CHECK_EQ(human.numWumpas, 8, "expired Wumpa Drain cannot remove more fruit");
 	Chaos_Activate(CHAOS_EFFECT_WUMPA_TAX, 1000);
@@ -3104,7 +3106,7 @@ static void TestWumpaDrain(void)
 	TickAndApplyDrivers(500);
 	CTR_TEST_CHECK_EQ(human.numWumpas, 9, "the original pulse clock is untouched");
 	TickAndApplyDrivers(3000);
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 0, "the original deadline expires the drain");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 0, "the original deadline expires the drain");
 	human.numWumpas = 8;
 	Chaos_Activate(CHAOS_EFFECT_WUMPA_TAX, 4000);
 	TickAndApplyDrivers(1500);
@@ -3112,7 +3114,7 @@ static void TestWumpaDrain(void)
 	TickAndApplyDrivers(500);
 	CTR_TEST_CHECK_EQ(human.numWumpas, 7, "the fresh activation drains only after its own full period");
 	Chaos_Reset();
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 0, "reset removes the activation-owned drain clock");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 0, "reset removes the activation-owned drain clock");
 	CTR_TEST_CHECK_EQ(human.numWumpas, 7, "reset does not restore already drained fruit");
 
 	CTR_TEST_SECTION("drain cadence freezes with race gates and survives resident restoration");
@@ -3159,7 +3161,7 @@ static void TestWumpaDrain(void)
 	CTR_TEST_CHECK(Chaos_IsActive(CHAOS_EFFECT_WUMPA_TAX), "Interval can schedule Wumpa Drain");
 	CTR_TEST_CHECK_EQ(human.numWumpas, 10, "the scheduling frame does not retroactively consume the new drain's first second");
 	TickAndApplyDrivers(1000);
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].active[0].remainingMS, 1000, "selecting the running drain does not extend it");
+	CTR_TEST_CHECK_EQ(TickingEntry(&sdata->chaosRuntime.players[0], 0)->remainingMS, 1000, "selecting the running drain does not extend it");
 }
 
 static void TestOutOfSight(void)
@@ -3179,7 +3181,7 @@ static void TestOutOfSight(void)
 	s_tracker.drivers[1] = &partner;
 	s_tracker.drivers[2] = &bot;
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_OUT_OF_SIGHT, 1000), "Out of Sight activates");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 0, "it takes no timed slot");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 0, "it takes no timed slot");
 	CTR_TEST_CHECK_EQ(human.invisibleTimer, INVISIBILITY_DURATION_NORMAL, "a human gets the retail duration");
 	CTR_TEST_CHECK_EQ(partner.invisibleTimer, INVISIBILITY_DURATION_JUICED, "ten Wumpa give the juiced duration");
 	CTR_TEST_CHECK_EQ(humanInst.flags, GHOST_DRAW_TRANSPARENT, "the kart is drawn as a ghost");
@@ -3204,7 +3206,7 @@ static void TestRainyDay(void)
 	s_rainClouds = 0;
 	s_potionSounds = 0;
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_RAINY_DAY, 1000), "Rainy Day activates with bots on track");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 0, "it takes no timed slot");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 0, "it takes no timed slot");
 	CTR_TEST_CHECK(s_rainClouds == 1 && s_rainCloudDriver == &bot, "only the unfinished bot gets a cloud");
 	CTR_TEST_CHECK_EQ(s_potionSounds, 1, "the bottle shatters once for the whole field");
 	CTR_TEST_CHECK_EQ(bot.kartState, KS_SPINNING, "the potion hit spins the bot");
@@ -3231,7 +3233,7 @@ static void TestReturnToSender(void)
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_RETURN_TO_SENDER, 1000), "Return to Sender activates");
 	CTR_TEST_CHECK_EQ(s_mailLaunches, 1, "one activation launches exactly one orb");
 	CTR_TEST_CHECK(s_mailSource == &lastHuman && s_mailTarget == &leadingBot, "the last human targets the leading bot");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 0, "it takes no timed slot");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 0, "it takes no timed slot");
 
 	struct Thread orbs[4] = {0};
 	for (int i = 0; i < 4; i++)
@@ -3262,7 +3264,7 @@ static void TestBottomlessBag(void)
 	Chaos_ApplyDriver(&human, 0);
 	CTR_TEST_CHECK_EQ(human.heldItemID, HELD_ITEM_NONE, "empty hands stay empty without the effect");
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_BOTTOMLESS_BAG, 30000), "Bottomless Bag activates");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].active[0].remainingMS, CHAOS_BOTTOMLESS_BAG_MAX_MS, "it is capped at ten seconds");
+	CTR_TEST_CHECK_EQ(TickingEntry(&sdata->chaosRuntime.players[0], 0)->remainingMS, CHAOS_BOTTOMLESS_BAG_MAX_MS, "it is capped at ten seconds");
 	Chaos_ApplyDriver(&human, 0);
 	CTR_TEST_CHECK_EQ(human.heldItemID, HELD_ITEM_ROULETTE, "an empty-handed human rolls");
 	CTR_TEST_CHECK(human.itemRollTimer > 0, "the roulette takes its usual time");
@@ -4090,7 +4092,7 @@ static void TestSmallKartEnergy(void)
 	s_tracker.drivers[1] = &partner;
 	s_tracker.drivers[2] = &bot;
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_SMALL_KART_ENERGY, 3000), "Small Kart Energy activates as a timed effect");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 1, "the small size occupies a timed slot");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 1, "the small size occupies a timed slot");
 	CTR_TEST_CHECK_EQ(VehPhysForce_ScaleValue(&human, 0xccc), 0x666, "body dimensions shrink to half size");
 	CTR_TEST_CHECK_EQ(VehPhysForce_ScaleValue(&human, human.wheelSize), 0x666, "tires shrink with the body");
 	CTR_TEST_CHECK_EQ(VehPhysForce_ScaleValue(&human, 25), 12, "odd collision radii round toward zero at half size");
@@ -4266,7 +4268,7 @@ static void TestFreshStart(void)
 	s_startGreenSounds = 0;
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_FRESH_START, 1), "restart duration is the retail countdown rather than the requested Chaos duration");
 	CTR_TEST_CHECK_EQ(s_restartInitializations, 2, "both unfinished humans enter the retail starting state once");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 1, "restart consumes no timed slot");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 1, "restart consumes no timed slot");
 	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numInstantNotices, 1, "restart uses an instant notice");
 	for (int i = 0; i < 2; i++)
 	{
@@ -4372,7 +4374,7 @@ static void TestYouveGotMail(void)
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_YOUVE_GOT_MAIL, 1000), "You've Got Mail activates as an instant effect");
 	CTR_TEST_CHECK_EQ(s_mailLaunches, 1, "one activation launches exactly one orb");
 	CTR_TEST_CHECK(s_mailSource == &lastBot && s_mailTarget == s_tracker.drivers[1], "the last unfinished bot targets the highest-ranked human");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 0, "mail consumes no timed slot");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 0, "mail consumes no timed slot");
 	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numInstantNotices, 1, "mail announces through the instant banner");
 	s_tracker.driversInRaceOrder[3] = NULL;
 	s_tracker.drivers[1]->actionsFlagSet |= ACTION_RACE_FINISHED;
@@ -4408,7 +4410,7 @@ static void TestArenaChampions(void)
 	struct Driver *human = s_tracker.drivers[0];
 	CTR_TEST_CHECK_EQ(Chaos_SpeedForDriver(&bot, 9000), 9000, "inactive Arena Champions preserves retail bot motion");
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_ARENA_CHAMPIONS, 1000), "Arena Champions activates as a timed effect when bots are present");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 1, "Arena Champions occupies a timed slot");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 1, "Arena Champions occupies a timed slot");
 	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numInstantNotices, 0, "Arena Champions is not an instant action");
 	CTR_TEST_CHECK(Chaos_IsActiveForDriver(CHAOS_EFFECT_ARENA_CHAMPIONS, &bot) &&
 	               Chaos_IsActiveForDriver(CHAOS_EFFECT_ARENA_CHAMPIONS, &secondBot), "all unfinished bot slots receive the effect");
@@ -4466,7 +4468,7 @@ static void TestArenaChumps(void)
 	struct Driver *human = s_tracker.drivers[0];
 	CTR_TEST_CHECK_EQ(Chaos_SpeedForDriver(&bot, 9000), 9000, "inactive Arena Chumps preserves retail bot motion");
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_ARENA_CHUMPS, 1000), "Arena Chumps activates as a timed effect when bots are present");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 1, "Arena Chumps occupies a timed slot");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 1, "Arena Chumps occupies a timed slot");
 	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numInstantNotices, 0, "Arena Chumps is not an instant action");
 	CTR_TEST_CHECK(Chaos_IsActiveForDriver(CHAOS_EFFECT_ARENA_CHUMPS, &bot) &&
 	               Chaos_IsActiveForDriver(CHAOS_EFFECT_ARENA_CHUMPS, &secondBot), "all unfinished bot slots receive the effect");
@@ -4683,7 +4685,7 @@ static void TestClockCurse(void)
 	CTR_TEST_CHECK_EQ(human.clockReceive, 0, "inactive Clockblocked does not introduce a received clock");
 
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_CLOCKBLOCKED, 1000), "Clockblocked activates");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 0, "Clockblocked is instant and takes no timed slot");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 0, "Clockblocked is instant and takes no timed slot");
 	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numInstantNotices, 1, "Clockblocked announces itself like other instant effects");
 	CTR_TEST_CHECK(human.funcPtrs[DRIVER_FUNC_INIT] != VehPhysProc_SpinFirst_Init, "a masked, invincible human is not spun");
 	CTR_TEST_CHECK_EQ(human.clockReceive, 0, "a protected human receives no clock");
@@ -4920,7 +4922,7 @@ static void TestSenileMask(void)
 	Chaos_DrawWrongWayWarnings(&s_tracker);
 	CTR_TEST_CHECK_EQ(s_wrongWayDraws, 2, "false warnings also apply in crystal events without a retail wrong-way HUD path");
 	s_tracker.gameMode1 &= ~CRYSTAL_CHALLENGE;
-	CTR_TEST_CHECK(!Chaos_Activate(CHAOS_EFFECT_SENILE_MASK, 1000) && sdata->chaosRuntime.players[0].numActive == 1,
+	CTR_TEST_CHECK(!Chaos_Activate(CHAOS_EFFECT_SENILE_MASK, 1000) && sdata->chaosRuntime.players[0].numTimed == 1,
 	    "an active warning cannot be refreshed");
 	sdata->XA_State = 0;
 	sdata->voicelineCooldown = 0;

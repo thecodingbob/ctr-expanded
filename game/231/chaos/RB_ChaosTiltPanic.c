@@ -1,4 +1,5 @@
 #include <common.h>
+#include "RB_ChaosRuntime.h"
 
 // Tilt Panic drags karts to one side and rolls their camera to match, swaying slowly
 // from side to side.
@@ -19,18 +20,12 @@ static const struct ChaosActivation *Chaos_FindTiltPanic(const struct Driver *dr
 	{
 		return NULL;
 	}
-	for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
+	const struct ChaosPlayerRuntime *pool = Chaos_HumanPoolForDriver(driver);
+	if (pool == NULL || !pool->effects[CHAOS_EFFECT_TILT_PANIC].active)
 	{
-		const struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
-		for (int i = 0; i < pool->numActive; i++)
-		{
-			if (pool->active[i].effect == CHAOS_EFFECT_TILT_PANIC && Chaos_ActivationTargetsDriver(CHAOS_EFFECT_TILT_PANIC, player, driver))
-			{
-				return &pool->active[i];
-			}
-		}
+		return NULL;
 	}
-	return NULL;
+	return &pool->effects[CHAOS_EFFECT_TILT_PANIC];
 }
 
 // Signed fraction of FP(1.0): positive leans to the kart's right.

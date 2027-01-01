@@ -332,9 +332,14 @@ Use that RNG for scheduling and
 selection rather than retail RNG. Unbreakable's retail weapon interactions can
 still consume retail RNG; do not conceal this by restoring it.
 
-Timed activations are ordered per pool, with at most four unique IDs. Reactivation removes the
-old entry and appends a fresh one, resetting duration, phase, notice and one-off
-behavior. Conflicts use last-activation-wins, as listed in the
+Each `ChaosPlayerRuntime` stores activations in `effects[effectId]`. The `active` field
+answers membership queries directly. Human effects use the driver's pool or the shared
+pool. Bot and world effects can originate in any participating pool.
+
+`numTimed` limits each pool to four simultaneous timers. `tickingIds` preserves activation
+order for timers and permanent clocks. Expiry removes only the ID from that list and
+clears the indexed record. A running timer cannot be refreshed. Conflicts between
+timed effects use last-activation-wins, as listed in the
 [player guide](features/CHAOS.md#effects). Symmetric conflicts are represented once
 as pairs; instant effects' one-way replacements remain explicit.
 A fifth unrelated timed effect is
@@ -342,7 +347,7 @@ rejected; replacement remains possible at capacity. Expiry precedes scheduling,
 so new entries receive their full duration.
 
 Instant effects execute once and use a separate four-entry announcement queue,
-without entering `active` or consuming timed capacity. Repeats execute again and
+without entering `tickingIds` or consuming timed capacity. Repeats execute again and
 refresh their notice; overflow drops the oldest notice. Zero duration is invalid
 for both kinds. Selection draws from enabled effects allowed in the current
 event with `chaosRng`. Bots-only effects are excluded from relic, crystal,
@@ -383,11 +388,13 @@ hubs publish an empty list. Requests are checked again at execution time.
 ## Always On
 
 `ChaosSettings.alwaysOn` holds the choice. Adventure slots store it in V4.
-`Chaos_BeginRace` calls `Chaos_StartAlwaysOn` before the countdown. It copies the entries that
-pass `ChaosEffect_CanStayOn`, the event filter and `Chaos_CanStartEffect` into
-`ChaosRuntime.alwaysOn` and applies one-off changes such as kart size. GO still gates race
-updates. Permanent effects use no timed slots or cooldowns. `Chaos_HasActivation` and
-`Chaos_HasEffectForDriver` include them. For timed effects, `Chaos_IsEffectReady` also checks
+`Chaos_BeginRace` calls `Chaos_StartAlwaysOn` before the countdown. It checks the selected
+entries in the Always On catalogue against the event and `Chaos_CanStartEffect`, sets
+`alwaysOn` on each admitted activation and applies one-off changes such as kart size.
+GO still gates race updates. Permanent effects use no timed slots, HUD notices or cooldowns.
+Only a permanent effect whose definition sets `needsElapsedTime` enters `tickingIds`.
+Its `elapsedMS` advances during race updates without an expiry countdown. All twelve
+current permanent choices are static. For timed effects, `Chaos_IsEffectReady` also checks
 `ChaosSettings.blockedByAlwaysOn` for duplicates and replacements.
 `CHAOS_TRIGGER_NONE` starts nothing.
 

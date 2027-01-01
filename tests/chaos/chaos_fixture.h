@@ -686,6 +686,22 @@ void COLL_SearchBSP_CallbackPARAM(struct BSP *root, struct BoundingBox *bbox, Co
 #undef VehPhysCrash_ConvertVecToSpeed
 #include <game/231/chaos/RB_Chaos.c>
 
+static inline const struct ChaosActivation *TickingEntry(const struct ChaosPlayerRuntime *pool, int index)
+{
+	if (index < 0 || index >= pool->numTicking)
+	{
+		CtrTest_Bail("missing ticking Chaos activation");
+	}
+	return &pool->effects[pool->tickingIds[index]];
+}
+
+static inline void ClearTestActivations(struct ChaosPlayerRuntime *pool)
+{
+	memset(pool->effects, 0, sizeof(pool->effects));
+	pool->numTicking = 0;
+	pool->numTimed = 0;
+}
+
 static const char *s_externalCommand;
 static int s_externalReads;
 static int s_externalErrors;

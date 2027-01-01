@@ -62,7 +62,7 @@ static bool Chaos_TargetsDriver(ChaosEffectId effect, const struct Driver *drive
 	return def != NULL && Chaos_ScopeTargetsDriver(def->scope, driver);
 }
 
-struct ChaosPlayerRuntime *Chaos_HumanPoolForDriver(const struct Driver *driver)
+const struct ChaosPlayerRuntime *Chaos_HumanPoolForDriver(const struct Driver *driver)
 {
 	if (!Chaos_ScopeTargetsDriver(CHAOS_SCOPE_HUMANS, driver))
 	{
@@ -92,15 +92,7 @@ bool Chaos_PlayerHasTimeStop(int player)
 	{
 		return false;
 	}
-	const struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
-	for (int i = 0; i < pool->numActive; i++)
-	{
-		if (pool->active[i].effect == CHAOS_EFFECT_ZA_WARUDO)
-		{
-			return true;
-		}
-	}
-	return false;
+	return sdata->chaosRuntime.players[player].effects[CHAOS_EFFECT_ZA_WARUDO].active;
 }
 
 bool Chaos_PlayerCanReceive(int player)
@@ -121,28 +113,25 @@ static s32 *Chaos_EffectCooldown(ChaosEffectId effect, int player)
 	           : &runtime->globalEffectCooldownMS[effect];
 }
 
-// An effect on bots or the world occupies every pool, wherever it was triggered.
-static bool Chaos_IsRunningFor(ChaosEffectId effect, int player)
+static bool Chaos_HasActivation(ChaosEffectId effect)
 {
-	for (int otherPlayer = 0; otherPlayer < Chaos_PlayerPoolCount(); otherPlayer++)
+	for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
 	{
-		if (otherPlayer != player && ChaosEffect_Def(effect)->scope == CHAOS_SCOPE_HUMANS)
+		if (sdata->chaosRuntime.players[player].effects[effect].active)
 		{
-			continue;
-		}
-		const struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[otherPlayer];
-		for (int i = 0; i < pool->numActive; i++)
-		{
-			if (pool->active[i].effect == effect)
-			{
-				return true;
-			}
+			return true;
 		}
 	}
 	return false;
 }
 
-static bool Chaos_HasActivation(ChaosEffectId effect);
+// An effect on bots or the world occupies every pool, wherever it was triggered.
+static bool Chaos_IsRunningFor(ChaosEffectId effect, int player)
+{
+	return ChaosEffect_Def(effect)->scope == CHAOS_SCOPE_HUMANS
+	           ? sdata->chaosRuntime.players[player].effects[effect].active
+	           : Chaos_HasActivation(effect);
+}
 
 static bool Chaos_CanStartEffect(ChaosEffectId effect, int player)
 {
@@ -175,9 +164,9 @@ static bool Chaos_BotEffectBlocked(void)
 	for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
 	{
 		const struct ChaosPlayerRuntime *pool = &runtime->players[player];
-		for (int i = 0; i < pool->numActive; i++)
+		for (int i = 0; i < pool->numTicking; i++)
 		{
-			if (ChaosEffect_Def(pool->active[i].effect)->scope == CHAOS_SCOPE_BOTS)
+			if (ChaosEffect_Def(pool->tickingIds[i])->scope == CHAOS_SCOPE_BOTS)
 			{
 				return true;
 			}
@@ -278,28 +267,6 @@ bool Chaos_IsTimeStopped(void)
 	return false;
 }
 
-static void Chaos_RemoveActivation(int player, int index, s32 elapsedSinceEndMS);
-
-static bool Chaos_HasActivation(ChaosEffectId effect)
-{
-	if (sdata->chaosRuntime.alwaysOn[effect])
-	{
-		return true;
-	}
-	for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
-	{
-		const struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
-		for (int i = 0; i < pool->numActive; i++)
-		{
-			if (pool->active[i].effect == effect)
-			{
-				return true;
-			}
-		}
-	}
-	return false;
-}
-
 static void Chaos_EarlyVerdict(struct GameTracker *gGT)
 {
 	struct Driver *winner = gGT->driversInRaceOrder[0];
@@ -391,22 +358,37 @@ static bool Chaos_EffectFitsRace(const struct GameTracker *gGT, ChaosEffectId ef
 	return ChaosEvent_EffectFits(effect, gGT->gameMode1, gGT->numPlyrCurrGame, gGT->numBotsNextGame, CustomCharacter_RosterCount());
 }
 
+static void Chaos_StoreActivation(struct ChaosPlayerRuntime *pool, struct ChaosActivation activation)
+{
+	const ChaosEffectId effect = activation.effect;
+	activation.active = true;
+	pool->effects[effect] = activation;
+	if (!activation.alwaysOn)
+	{
+		pool->numTimed++;
+	}
+	if (!activation.alwaysOn || ChaosEffect_Def(effect)->needsElapsedTime)
+	{
+		pool->tickingIds[pool->numTicking++] = effect;
+	}
+}
+
 static void Chaos_StartAlwaysOn(const struct GameTracker *gGT)
 {
 	struct ChaosRuntime *runtime = &sdata->chaosRuntime;
 	const int characters = CustomCharacter_RosterCount();
-	for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)
+	for (int i = 0; i < CHAOS_ALWAYS_ON_EFFECT_COUNT; i++)
 	{
-		const struct ChaosActivation activation = {.effect = (ChaosEffectId)id};
-		if (!sdata->chaosSettings.alwaysOn[id] || !ChaosEffect_CanStayOn(activation.effect) ||
-		    !Chaos_CanStartEffect(activation.effect, 0) ||
-		    !ChaosEvent_EffectFits(activation.effect, gGT->gameMode1, gGT->numPlyrCurrGame, gGT->numBotsNextGame, characters))
+		const ChaosEffectId effect = s_chaosAlwaysOnEffects[i];
+		if (!sdata->chaosSettings.alwaysOn[effect] || !Chaos_CanStartEffect(effect, 0) ||
+		    !ChaosEvent_EffectFits(effect, gGT->gameMode1, gGT->numPlyrCurrGame, gGT->numBotsNextGame, characters))
 		{
 			continue;
 		}
-		runtime->alwaysOn[id] = true;
+		const struct ChaosActivation activation = {.effect = effect, .alwaysOn = true};
 		for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
 		{
+			Chaos_StoreActivation(&runtime->players[player], activation);
 			Chaos_ApplyOneOff(&activation, player);
 		}
 	}
@@ -453,9 +435,8 @@ void Chaos_BeginRace(struct GameTracker *gGT)
 	}
 }
 
-static void Chaos_OnEffectDeactivated(const struct ChaosActivation *activation, int player, s32 elapsedSinceEndMS)
+static void Chaos_OnEffectDeactivated(ChaosEffectId effect, int player, s32 elapsedSinceEndMS)
 {
-	const ChaosEffectId effect = activation->effect;
 	Chaos_StartCooldowns(effect, player, elapsedSinceEndMS);
 	if ((effect == CHAOS_EFFECT_TILT_PANIC || effect == CHAOS_EFFECT_EARLY_VERDICT) && !Chaos_HasActivation(effect))
 	{
@@ -491,12 +472,13 @@ static void Chaos_RemoveInstantNotice(struct ChaosPlayerRuntime *pool, int index
 static void Chaos_RemoveActivation(int player, int index, s32 elapsedSinceEndMS)
 {
 	struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
-	const struct ChaosActivation activation = pool->active[index];
-	int remaining = pool->numActive - index - 1;
-	memmove(&pool->active[index], &pool->active[index + 1], remaining * sizeof(pool->active[0]));
-	pool->active[--pool->numActive] = (struct ChaosActivation){0};
-	pool->input.valid = false;
-	Chaos_OnEffectDeactivated(&activation, player, elapsedSinceEndMS);
+	const ChaosEffectId effect = pool->tickingIds[index];
+	pool->effects[effect] = (struct ChaosActivation){0};
+	pool->numTimed--;
+	pool->numTicking--;
+	memmove(&pool->tickingIds[index], &pool->tickingIds[index + 1],
+	        (pool->numTicking - index) * sizeof(pool->tickingIds[0]));
+	Chaos_OnEffectDeactivated(effect, player, elapsedSinceEndMS);
 }
 
 static void Chaos_RemoveReplacedEffects(ChaosEffectId effect, int player)
@@ -512,10 +494,11 @@ static void Chaos_RemoveReplacedEffects(ChaosEffectId effect, int player)
 				Chaos_RemoveInstantNotice(pool, i);
 			}
 		}
-		for (int i = pool->numActive - 1; i >= 0; i--)
+		for (int i = pool->numTicking - 1; i >= 0; i--)
 		{
-			const ChaosEffectId active = pool->active[i].effect;
-			if (ChaosEffect_Replaces(effect, active) && Chaos_EffectsShareTargets(active, otherPlayer, effect, player))
+			const ChaosEffectId active = pool->tickingIds[i];
+			if (!pool->effects[active].alwaysOn && ChaosEffect_Replaces(effect, active) &&
+			    Chaos_EffectsShareTargets(active, otherPlayer, effect, player))
 			{
 				Chaos_RemoveActivation(otherPlayer, i, 0);
 			}
@@ -574,7 +557,7 @@ bool Chaos_ActivateForPlayer(ChaosEffectId effect, s32 durationMS, int player)
 	}
 	const bool instant = ChaosEffect_IsInstant(effect);
 	struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
-	if (!instant && pool->numActive == CHAOS_MAX_ACTIVATIONS)
+	if (!instant && pool->numTimed == CHAOS_MAX_ACTIVATIONS)
 	{
 		return false;
 	}
@@ -595,8 +578,7 @@ bool Chaos_ActivateForPlayer(ChaosEffectId effect, s32 durationMS, int player)
 		{
 			Chaos_EarlyVerdict(sdata->gGT);
 		}
-		pool->active[pool->numActive++] = activation;
-		pool->input.valid = false;
+		Chaos_StoreActivation(pool, activation);
 	}
 	Chaos_ApplyOneOff(&activation, player);
 	if (instant)
@@ -657,22 +639,17 @@ bool Chaos_UsesTimePalette(void)
 
 bool Chaos_HasEffectForDriver(ChaosEffectId effect, const struct Driver *driver)
 {
-	if (sdata->chaosRuntime.alwaysOn[effect] && Chaos_TargetsDriver(effect, driver))
+	const ChaosEffectDef *def = ChaosEffect_Def(effect);
+	if (def == NULL)
 	{
-		return true;
+		return false;
 	}
-	for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
+	if (def->scope == CHAOS_SCOPE_HUMANS)
 	{
-		const struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
-		for (int i = 0; i < pool->numActive; i++)
-		{
-			if (pool->active[i].effect == effect && Chaos_ActivationTargetsDriver(effect, player, driver))
-			{
-				return true;
-			}
-		}
+		const struct ChaosPlayerRuntime *pool = Chaos_HumanPoolForDriver(driver);
+		return pool != NULL && pool->effects[effect].active;
 	}
-	return false;
+	return Chaos_ScopeTargetsDriver(def->scope, driver) && Chaos_HasActivation(effect);
 }
 
 bool Chaos_IsActiveForDriver(ChaosEffectId effect, const struct Driver *driver)
@@ -702,11 +679,17 @@ static void Chaos_TickPlayerActivations(int player, s32 elapsedMS, bool timeStop
 			i++;
 		}
 	}
-	for (int i = 0; i < pool->numActive;)
+	for (int i = 0; i < pool->numTicking;)
 	{
-		struct ChaosActivation *entry = &pool->active[i];
+		struct ChaosActivation *entry = &pool->effects[pool->tickingIds[i]];
 		if (timeStopped && entry->effect != CHAOS_EFFECT_ZA_WARUDO)
 		{
+			i++;
+			continue;
+		}
+		if (entry->alwaysOn)
+		{
+			entry->elapsedMS += elapsedMS;
 			i++;
 			continue;
 		}

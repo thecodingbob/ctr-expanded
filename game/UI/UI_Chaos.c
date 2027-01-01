@@ -23,9 +23,13 @@ enum
 static int UI_Chaos_CollectEntries(const struct ChaosPlayerRuntime *pool, const struct ChaosActivation **entries)
 {
 	int count = 0;
-	for (int i = 0; i < pool->numActive; i++)
+	for (int i = 0; i < pool->numTicking; i++)
 	{
-		entries[count++] = &pool->active[i];
+		const struct ChaosActivation *entry = &pool->effects[pool->tickingIds[i]];
+		if (!entry->alwaysOn)
+		{
+			entries[count++] = entry;
+		}
 	}
 	for (int i = 0; i < pool->numInstantNotices; i++)
 	{

@@ -64,7 +64,7 @@ static void TestSelectedPlayers(void)
 				if (distribution == CHAOS_DISTRIBUTION_PER_PLAYER)
 				{
 					CTR_TEST_CHECK(!Chaos_ActivateForPlayer(CHAOS_EFFECT_ZA_WARUDO, 1000, 0), "an excluded player cannot originate a global personal effect");
-					CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 0, "excluded personal pools remain empty");
+					CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 0, "excluded personal pools remain empty");
 				}
 				Chaos_BeginRace(&s_tracker);
 				CTR_TEST_CHECK(sdata->chaosSettings.disabledPlayers[0], "restarting a race preserves participant rules");
@@ -120,7 +120,7 @@ static void CheckSelectedPlayerTriggers(int mode)
 				CTR_TEST_CHECK_EQ(Chaos_GravityForDriver(&s_humans[player]), player == 3 ? 25 : 100, "every trigger affects only the selected recipient");
 				if (distribution == CHAOS_DISTRIBUTION_PER_PLAYER && player != 3)
 				{
-					CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numActive, 0, "no trigger fills an excluded personal pool");
+					CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numTimed, 0, "no trigger fills an excluded personal pool");
 					if (trigger == CHAOS_TRIGGER_RANDOM)
 					{
 						CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].intervalRemainingMS, 100, "Random does not advance an excluded controller's clock");
@@ -217,15 +217,15 @@ static void TestPersonalIsolation(void)
 			}
 			for (int player = 0; player < players; player++)
 			{
-				CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numActive, 1, "coincident effects occupy separate player pools");
+				CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numTimed, 1, "coincident effects occupy separate player pools");
 			}
 			Tick(1000);
 			CTR_TEST_CHECK_EQ(Chaos_GravityForDriver(&s_humans[0]), 100, "the first owner's effect expires independently");
-			CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 0, "expiry clears only the first player's pool");
+			CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 0, "expiry clears only the first player's pool");
 			for (int player = 1; player < players; player++)
 			{
 				CTR_TEST_CHECK_EQ(Chaos_GravityForDriver(&s_humans[player]), 25, "another owner's effect survives the first expiry");
-				CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].active[0].remainingMS, player * 100,
+				CTR_TEST_CHECK_EQ(TickingEntry(&sdata->chaosRuntime.players[player], 0)->remainingMS, player * 100,
 				                  "each remaining timer keeps its original duration");
 			}
 		}
@@ -242,13 +242,13 @@ static void TestPersonalConflictsAndRefresh(void)
 	}
 	Tick(100);
 	CTR_TEST_CHECK(Chaos_ActivateForPlayer(CHAOS_EFFECT_HEAVY_METAL, 2000, 1), "one player can replace low gravity with heavy gravity");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[1].numActive, 1, "a personal opposite replaces an entry within its own pool");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[1].numTimed, 1, "a personal opposite replaces an entry within its own pool");
 	CTR_TEST_CHECK_EQ(Chaos_GravityForDriver(&s_humans[1]), 200, "only the recipient receives heavy gravity");
 	CTR_TEST_CHECK_EQ(Chaos_GravityForDriver(&s_humans[0]), 25, "another recipient retains low gravity");
 	CTR_TEST_CHECK(!Chaos_ActivateForPlayer(CHAOS_EFFECT_FLY_ME_TO_THE_MOON, 3000, 2), "an owner cannot refresh an active effect");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[2].numActive, 1, "the rejected refresh adds no entry");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[2].numTimed, 1, "the rejected refresh adds no entry");
 	Tick(900);
-	CTR_TEST_CHECK(sdata->chaosRuntime.players[0].numActive == 0 && sdata->chaosRuntime.players[3].numActive == 0,
+	CTR_TEST_CHECK(sdata->chaosRuntime.players[0].numTimed == 0 && sdata->chaosRuntime.players[3].numTimed == 0,
 	               "other owners expire at their own boundary");
 	CTR_TEST_CHECK_EQ(Chaos_GravityForDriver(&s_humans[1]), 200, "the opposite keeps its own replacement timer");
 	CTR_TEST_CHECK_EQ(Chaos_GravityForDriver(&s_humans[2]), 100, "the original deadline is unchanged");
@@ -291,7 +291,7 @@ static void TestPersonalInputOrder(void)
 
 static void TestPersonalSteeringChanges(void)
 {
-	CTR_TEST_SECTION("personal steering follows pool compaction and permanent rules");
+	CTR_TEST_SECTION("personal steering follows timer expiry and permanent rules");
 	SetupPersonalWorld(0, 2);
 	data.trigApprox[0] = (struct TrigTable){.sin = 0, .cos = FP(1.0)};
 	CTR_TEST_CHECK(Chaos_ActivateForPlayer(CHAOS_EFFECT_SABOTAGE, 100, 1), "the first slot expires early");
@@ -300,7 +300,7 @@ static void TestPersonalSteeringChanges(void)
 	Chaos_ApplyInputRules(&s_humans[1], &pad);
 	Tick(CHAOS_WOBBLE_PERIOD_MS / 4);
 	Chaos_ApplyInputRules(&s_humans[1], &pad);
-	CTR_TEST_CHECK_EQ(pad.stickLX, 224, "wobble keeps its live phase after moving to the first slot");
+	CTR_TEST_CHECK_EQ(pad.stickLX, 224, "wobble keeps its live phase after the earlier timer expires");
 
 	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_MIRROR_MIRROR] = true;
 	sdata->chaosSettings.disabledPlayers[0] = true;
@@ -353,13 +353,13 @@ static void TestPersonalCapacity(void)
 		}
 		CTR_TEST_CHECK(!Chaos_ActivateForPlayer(CHAOS_EFFECT_FAIR_MODE, 1000, player), "a fifth timed effect cannot exceed its owner's budget");
 		CTR_TEST_CHECK(!Chaos_ActivateForPlayer(effects[0], 2000, player), "an active effect cannot be refreshed at capacity");
-		CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numActive, CHAOS_MAX_ACTIVATIONS, "each pool accommodates four personal activations");
+		CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numTimed, CHAOS_MAX_ACTIVATIONS, "each pool accommodates four personal activations");
 	}
 	CTR_TEST_CHECK(Chaos_ActivateForPlayer(CHAOS_EFFECT_RESERVE_INJECTION, 1000, 0), "instant gifts do not need timed capacity");
 	Chaos_Reset();
 	for (int player = 0; player < 4; player++)
 	{
-		CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numActive, 0, "reset clears every personal timed pool");
+		CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numTimed, 0, "reset clears every personal timed pool");
 		CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numInstantNotices, 0, "reset clears every personal notice pool");
 	}
 }
@@ -459,7 +459,7 @@ static void TestInvalidOwners(void)
 	CTR_TEST_CHECK(!Chaos_ActivateForPlayer(CHAOS_EFFECT_FLY_ME_TO_THE_MOON, 1000, 1), "a finished recipient is rejected");
 	s_tracker.drivers[1] = NULL;
 	CTR_TEST_CHECK(!Chaos_ActivateForPlayer(CHAOS_EFFECT_FLY_ME_TO_THE_MOON, 1000, 1), "a missing recipient is rejected");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[1].numActive, 0, "invalid recipients never consume timed storage");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[1].numTimed, 0, "invalid recipients never consume timed storage");
 }
 
 static void TestSharedEntryPoint(void)
@@ -489,13 +489,13 @@ static void TestGlobalEffectsAcrossPools(void)
 	s_tracker.numBotsNextGame = 1;
 	s_tracker.drivers[4] = &bot;
 	CTR_TEST_CHECK(Chaos_ActivateForPlayer(CHAOS_EFFECT_ARENA_CHAMPIONS, 1000, 2), "player three can trigger a bot effect");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[2].numActive, 1, "the bot effect occupies the triggering player's pool");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[2].numTimed, 1, "the bot effect occupies the triggering player's pool");
 	CTR_TEST_CHECK(Chaos_IsActive(CHAOS_EFFECT_ARENA_CHAMPIONS), "the global active query searches beyond the first pool");
 	CTR_TEST_CHECK_EQ(Chaos_SpeedForDriver(&bot, 100), 150, "a bot receives a global effect triggered from a later pool");
 	CTR_TEST_CHECK_EQ(Chaos_SpeedForDriver(&s_humans[2], 100), 100, "the triggering player does not inherit a bot effect");
 	CTR_TEST_CHECK(!Chaos_ActivateForPlayer(CHAOS_EFFECT_ARENA_CHAMPIONS, 2000, 3), "another player cannot refresh a running bot effect");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[2].numActive, 1, "rejection preserves the original bot activation");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[3].numActive, 0, "rejection consumes no slot in another pool");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[2].numTimed, 1, "rejection preserves the original bot activation");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[3].numTimed, 0, "rejection consumes no slot in another pool");
 	Tick(1000);
 	CTR_TEST_CHECK_EQ(Chaos_SpeedForDriver(&bot, 100), 100, "the bot effect expires at its original deadline");
 	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.botCooldownMS, CHAOS_BOT_COOLDOWN_MS, "expiry starts the shared bot cooldown");
@@ -539,10 +539,10 @@ static void TestPoolTimersAndRestore(void)
 		                      sizeof(struct ChaosPlayerRuntime)) == 0, "restoration captures each complete player pool including its trigger clock");
 	}
 	Tick(100);
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 0, "compaction empties just the first player's expired pool");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 0, "compaction empties just the first player's expired pool");
 	for (int player = 1; player < 4; player++)
 	{
-		CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].active[0].remainingMS, player * 100,
+		CTR_TEST_CHECK_EQ(TickingEntry(&sdata->chaosRuntime.players[player], 0)->remainingMS, player * 100,
 		                  "other pools retain their indices and independent timers after compaction");
 	}
 }
@@ -561,8 +561,7 @@ static void TestSharedPoolSelection(void)
 	}
 	CTR_TEST_CHECK(!Chaos_ActivateForPlayer(CHAOS_EFFECT_GROUNDED, 1000, 1), "a shared event cannot activate a second pool");
 	// Unused pools cannot influence a shared event, even in a dirty snapshot.
-	sdata->chaosRuntime.players[3].active[0] = (struct ChaosActivation){.effect = CHAOS_EFFECT_ZA_WARUDO, .remainingMS = 1000};
-	sdata->chaosRuntime.players[3].numActive = 1;
+	Chaos_StoreActivation(&sdata->chaosRuntime.players[3], (struct ChaosActivation){.effect = CHAOS_EFFECT_ZA_WARUDO, .remainingMS = 1000});
 	CTR_TEST_CHECK(!Chaos_IsTimeStopped(), "shared world queries ignore unused personal pools");
 	Chaos_BeginRace(&s_tracker);
 	for (int player = 1; player < 4; player++)
@@ -589,13 +588,13 @@ static void TestTimeStopAcrossPools(void)
 	for (int player = 0; player < 4; player++)
 	{
 		const struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
-		CTR_TEST_CHECK_EQ(pool->active[0].remainingMS, 1000, "the expiry frame stays frozen even for pools visited after time stop is removed");
+		CTR_TEST_CHECK_EQ(TickingEntry(pool, 0)->remainingMS, 1000, "the expiry frame stays frozen even for pools visited after time stop is removed");
 		CTR_TEST_CHECK_EQ(pool->instantNotices[0].elapsedMS, 0, "instant notices remain suspended in every pool");
 	}
 	Tick(10);
 	for (int player = 0; player < 4; player++)
 	{
-		CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].active[0].remainingMS, 990, "each pool resumes on the following unfrozen frame");
+		CTR_TEST_CHECK_EQ(TickingEntry(&sdata->chaosRuntime.players[player], 0)->remainingMS, 990, "each pool resumes on the following unfrozen frame");
 	}
 }
 
@@ -639,14 +638,14 @@ static void TestPersonalTimeStopContention(void)
 			for (int player = 0; player < humans; player++)
 			{
 				const struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
-				CTR_TEST_CHECK_EQ(pool->active[0].remainingMS, 2000, "all other effects, including the recipient's, retain their full duration through expiry");
+				CTR_TEST_CHECK_EQ(TickingEntry(pool, 0)->remainingMS, 2000, "all other effects, including the recipient's, retain their full duration through expiry");
 				CTR_TEST_CHECK_EQ(pool->instantNotices[0].elapsedMS, 0, "instant notices remain suspended through time-stop overshoot");
 				CTR_TEST_CHECK_EQ(pool->intervalRemainingMS, 100 + player, "personal trigger clocks cannot catch up suspended time");
 			}
 			CTR_TEST_CHECK_EQ(sdata->chaosRuntime.botCooldownMS, 700, "the global bot cooldown remains suspended through expiry");
 			CTR_TEST_CHECK_EQ(sdata->chaosRuntime.globalEffectCooldownMS[CHAOS_EFFECT_ARENA_CHAMPIONS], 900, "per-effect bot cooldowns remain suspended through expiry");
 			Tick(10);
-			CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[owner].active[0].remainingMS, 1990, "the recipient's other effect resumes on the next ordinary frame");
+			CTR_TEST_CHECK_EQ(TickingEntry(&sdata->chaosRuntime.players[owner], 0)->remainingMS, 1990, "the recipient's other effect resumes on the next ordinary frame");
 			CTR_TEST_CHECK_EQ(sdata->chaosRuntime.botCooldownMS, 690, "bot cooldowns resume without catch-up");
 			CTR_TEST_CHECK(Chaos_ActivateForPlayer(CHAOS_EFFECT_ZA_WARUDO, 100, (owner + 1) % humans), "a new recipient can stop time after the previous activation ends");
 			Chaos_Reset();
@@ -676,7 +675,7 @@ static void TestPersonalTimeStopContention(void)
 		}
 		for (int player = 0; player < 4; player++)
 		{
-			CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numActive, player == 0, "simultaneously due personal triggers cannot create concurrent time stops");
+			CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numTimed, player == 0, "simultaneously due personal triggers cannot create concurrent time stops");
 		}
 	}
 }
@@ -696,14 +695,14 @@ static void TestPersonalInterval(void)
 			Tick(4999);
 			for (int player = 0; player < players; player++)
 			{
-				CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numActive, 0, "every pool waits for the common first boundary");
+				CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numTimed, 0, "every pool waits for the common first boundary");
 			}
 			Tick(33);
 			for (int player = 0; player < players; player++)
 			{
 				const struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
-				CTR_TEST_CHECK_EQ(pool->numActive, 1, "each human receives a coincident independent activation");
-				CTR_TEST_CHECK_EQ(pool->active[0].remainingMS, 30000, "each new activation receives its full duration");
+				CTR_TEST_CHECK_EQ(pool->numTimed, 1, "each human receives a coincident independent activation");
+				CTR_TEST_CHECK_EQ(TickingEntry(pool, 0)->remainingMS, 30000, "each new activation receives its full duration");
 				CTR_TEST_CHECK_EQ(pool->intervalRemainingMS, 4968, "all pools retain the same cadence and frame overshoot");
 			}
 			// The first player's clock still drives the others after finishing.
@@ -711,13 +710,13 @@ static void TestPersonalInterval(void)
 			// Free the slots, as an active effect cannot be triggered again.
 			for (int player = 1; player < players; player++)
 			{
-				sdata->chaosRuntime.players[player].numActive = 0;
+				ClearTestActivations(&sdata->chaosRuntime.players[player]);
 			}
 			Tick(4968);
-			CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].active[0].remainingMS, 25032, "a finished player's effect keeps running");
+			CTR_TEST_CHECK_EQ(TickingEntry(&sdata->chaosRuntime.players[0], 0)->remainingMS, 25032, "a finished player's effect keeps running");
 			for (int player = 1; player < players; player++)
 			{
-				CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].active[0].remainingMS, 30000, "remaining players continue after player one finishes");
+				CTR_TEST_CHECK_EQ(TickingEntry(&sdata->chaosRuntime.players[player], 0)->remainingMS, 30000, "remaining players continue after player one finishes");
 			}
 		}
 	}
@@ -738,10 +737,10 @@ static void TestPersonalRandom(void)
 			sdata->chaosRuntime.players[player].intervalRemainingMS = 100 + player * 100;
 		}
 		Tick(100);
-		CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 1, "the first Random clock triggers independently");
+		CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 1, "the first Random clock triggers independently");
 		for (int player = 1; player < players; player++)
 		{
-			CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numActive, 0, "later Random deadlines do not trigger early");
+			CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numTimed, 0, "later Random deadlines do not trigger early");
 			CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].intervalRemainingMS, player * 100, "later clocks retain their own remaining gaps");
 		}
 		const struct ChaosRuntime saved = sdata->chaosRuntime;
@@ -756,7 +755,7 @@ static void TestPersonalRandom(void)
 		CTR_TEST_CHECK_EQ(sdata->chaosRng, expectedRng, "restoring the RNG reproduces future independent gaps");
 		for (int player = 0; player < players; player++)
 		{
-			CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numActive, 1, "every due Random pool eventually activates");
+			CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numTimed, 1, "every due Random pool eventually activates");
 		}
 	}
 }
@@ -771,10 +770,10 @@ static void TestPersonalPickupAndReroll(void)
 		for (int player = players - 1; player >= 0; player--)
 		{
 			CTR_TEST_CHECK(Chaos_OnPickup(&s_humans[player]), "every human can trigger a personal pickup");
-			CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numActive, 1, "Pickup inserts the activation in its source's pool");
+			CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numTimed, 1, "Pickup inserts the activation in its source's pool");
 			if (player > 0)
 			{
-				CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player - 1].numActive, 0, "Pickup leaves untriggered players untouched");
+				CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player - 1].numTimed, 0, "Pickup leaves untriggered players untouched");
 			}
 		}
 	}
@@ -876,7 +875,7 @@ static void TestPersonalTimerSuspensionAndExternal(void)
 		sdata->chaosRuntime.players[player].intervalRemainingMS = 100 + player;
 	}
 	struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[2];
-	pool->active[pool->numActive++] = (struct ChaosActivation){.effect = CHAOS_EFFECT_ZA_WARUDO, .remainingMS = 50};
+	Chaos_StoreActivation(pool, (struct ChaosActivation){.effect = CHAOS_EFFECT_ZA_WARUDO, .remainingMS = 50});
 	Tick(50);
 	for (int player = 0; player < 4; player++)
 	{
@@ -914,7 +913,7 @@ static void TestPersonalSelectionAndEligibility(void)
 		for (int player = 1; player < 4; player++)
 		{
 			const struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
-			differentSelections |= pool->active[pool->numActive - 1].effect != first->active[first->numActive - 1].effect;
+			differentSelections |= pool->tickingIds[pool->numTicking - 1] != first->tickingIds[first->numTicking - 1];
 		}
 	}
 	CTR_TEST_CHECK(differentSelections, "common Interval cadence does not copy one selection into every pool");
@@ -923,12 +922,12 @@ static void TestPersonalSelectionAndEligibility(void)
 	Tick(100000);
 	for (int player = 0; player < 4; player++)
 	{
-		CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numActive, 0, "a temporarily empty pool neither loops nor creates unavailable effects");
+		CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numTimed, 0, "a temporarily empty pool neither loops nor creates unavailable effects");
 		CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].intervalRemainingMS, 5000, "empty pools retain common cadence through multiple missed boundaries");
 	}
 	SelectPersonalEffect(CHAOS_EFFECT_FLY_ME_TO_THE_MOON);
 	Tick(5000);
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[3].numActive, 1, "a usable pool resumes without restarting the race");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[3].numTimed, 1, "a usable pool resumes without restarting the race");
 
 	SetupPersonalWorld(ARCADE_MODE, 4);
 	SelectPersonalEffect(CHAOS_EFFECT_FLY_ME_TO_THE_MOON);
@@ -944,10 +943,10 @@ static void TestPersonalSelectionAndEligibility(void)
 	Tick(50);
 	for (int player = 0; player < 3; player++)
 	{
-		CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numActive, 0, "Random skips finished, bot and missing recipients");
+		CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numTimed, 0, "Random skips finished, bot and missing recipients");
 		CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].intervalRemainingMS, 50, "Random does not consume an ineligible recipient's clock");
 	}
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[3].numActive, 1, "ineligible earlier slots do not block another player's Random deadline");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[3].numTimed, 1, "ineligible earlier slots do not block another player's Random deadline");
 }
 
 static void TestBotTriggerContention(void)
@@ -959,10 +958,10 @@ static void TestBotTriggerContention(void)
 	sdata->chaosSettings.trigger = CHAOS_TRIGGER_INTERVAL;
 	Chaos_BeginRace(&s_tracker);
 	Tick(5000);
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 1, "the first due recipient owns the sole bot activation");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 1, "the first due recipient owns the sole bot activation");
 	for (int player = 1; player < 4; player++)
 	{
-		CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numActive, 0, "later same-frame draws cannot duplicate the running bot effect");
+		CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[player].numTimed, 0, "later same-frame draws cannot duplicate the running bot effect");
 	}
 	sdata->chaosSettings.effects[CHAOS_EFFECT_RESERVE_INJECTION] = true;
 	sdata->chaosSettings.enabledCount = 2;

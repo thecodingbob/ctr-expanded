@@ -111,6 +111,8 @@ typedef struct
 	const char *slug; // stable across releases; the IPC protocol names effects by it
 	const char *label; // what the settings menu draws
 	u8 scope;
+	// Timed effects always tick. Permanent ones only need a clock for periodic behavior.
+	bool needsElapsedTime;
 	// Longest duration an activation may have; zero leaves the requested duration alone.
 	s32 maxDurationMS;
 } ChaosEffectDef;
@@ -119,7 +121,7 @@ static const ChaosEffectDef g_chaosEffectDefs[CHAOS_EFFECT_COUNT] =
 {
 	[CHAOS_EFFECT_MIRROR_MIRROR] = { "mirror-mirror", "Mirror, Mirror", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_GROUNDED] = { "grounded", "Grounded", CHAOS_SCOPE_HUMANS },
-	[CHAOS_EFFECT_TOTALLY_SOBER] = { "totally-sober", "Totally Sober", CHAOS_SCOPE_HUMANS },
+	[CHAOS_EFFECT_TOTALLY_SOBER] = { "totally-sober", "Totally Sober", CHAOS_SCOPE_HUMANS, .needsElapsedTime = true },
 	[CHAOS_EFFECT_FLY_ME_TO_THE_MOON] = { "fly-me-to-the-moon", "Fly Me to the Moon", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_HEAVY_METAL] = { "heavy-metal", "Heavy Metal", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_SUNDAY_DRIVER] = { "sunday-driver", "Sunday Driver", CHAOS_SCOPE_HUMANS },
@@ -127,7 +129,7 @@ static const ChaosEffectDef g_chaosEffectDefs[CHAOS_EFFECT_COUNT] =
 	[CHAOS_EFFECT_HOLE_IN_THE_TANK] = { "hole-in-the-tank", "Hole in the Tank", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_FAIR_MODE] = { "fair-mode", "Fair Mode", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_UNBOXING_GONE_WRONG] = { "unboxing-gone-wrong", "Unboxing Gone Wrong", CHAOS_SCOPE_HUMANS },
-	[CHAOS_EFFECT_WUMPA_TAX] = { "wumpa-tax", "Wumpa Tax", CHAOS_SCOPE_HUMANS },
+	[CHAOS_EFFECT_WUMPA_TAX] = { "wumpa-tax", "Wumpa Tax", CHAOS_SCOPE_HUMANS, .needsElapsedTime = true },
 	[CHAOS_EFFECT_CLOCKBLOCKED] = { "clockblocked", "Clockblocked", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_BROWN_FIRE] = { "brown-fire", "Brown Fire", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_ANXIOUS_MASK] = { "anxious-mask", "Anxious Mask", CHAOS_SCOPE_HUMANS },
@@ -143,7 +145,7 @@ static const ChaosEffectDef g_chaosEffectDefs[CHAOS_EFFECT_COUNT] =
 	[CHAOS_EFFECT_THIS_IS_FIRE] = { "this-is-fire", "This Is Fire", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_HYDRAULICS] = { "hydraulics", "Hydraulics", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_MY_PLANET_NEEDS_ME] = { "my-planet-needs-me", "My Planet Needs Me", CHAOS_SCOPE_HUMANS },
-	[CHAOS_EFFECT_WHO_BOUND_THIS] = { "who-bound-this", "Who Bound This?", CHAOS_SCOPE_HUMANS, CHAOS_CONTROL_SHUFFLE_MAX_MS },
+	[CHAOS_EFFECT_WHO_BOUND_THIS] = { "who-bound-this", "Who Bound This?", CHAOS_SCOPE_HUMANS, .maxDurationMS = CHAOS_CONTROL_SHUFFLE_MAX_MS },
 	[CHAOS_EFFECT_TRY_SOMETHING_NEW] = { "try-something-new", "Try Something New", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_SMALL_KART_ENERGY] = { "small-kart-energy", "Small Kart Energy", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_CLASSIC_GTA] = { "classic-gta", "Classic GTA", CHAOS_SCOPE_HUMANS },
@@ -155,21 +157,21 @@ static const ChaosEffectDef g_chaosEffectDefs[CHAOS_EFFECT_COUNT] =
 	[CHAOS_EFFECT_OUT_OF_SIGHT] = { "out-of-sight", "Out of Sight", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_YARDRAT_TRAINING] = { "yardrat-training", "Yardrat Training", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_DEFECTIVE_TELEPORT] = { "defective-teleport", "Defective Teleport", CHAOS_SCOPE_HUMANS },
-	[CHAOS_EFFECT_ZA_WARUDO] = { "za-warudo", "Za Warudo", CHAOS_SCOPE_ALL, CHAOS_TIME_STOP_MAX_MS },
+	[CHAOS_EFFECT_ZA_WARUDO] = { "za-warudo", "Za Warudo", CHAOS_SCOPE_ALL, .maxDurationMS = CHAOS_TIME_STOP_MAX_MS },
 	[CHAOS_EFFECT_KING_CRIMSON] = { "king-crimson", "King Crimson", CHAOS_SCOPE_BOTS },
 	[CHAOS_EFFECT_ARENA_CHUMPS] = { "arena-chumps", "Arena Chumps", CHAOS_SCOPE_BOTS },
 	[CHAOS_EFFECT_RAINY_DAY] = { "rainy-day", "Rainy Day", CHAOS_SCOPE_BOTS },
 	[CHAOS_EFFECT_RETURN_TO_SENDER] = { "return-to-sender", "Return to Sender", CHAOS_SCOPE_BOTS },
-	[CHAOS_EFFECT_BOTTOMLESS_BAG] = { "bottomless-bag", "Bottomless Bag", CHAOS_SCOPE_HUMANS, CHAOS_BOTTOMLESS_BAG_MAX_MS },
+	[CHAOS_EFFECT_BOTTOMLESS_BAG] = { "bottomless-bag", "Bottomless Bag", CHAOS_SCOPE_HUMANS, .maxDurationMS = CHAOS_BOTTOMLESS_BAG_MAX_MS },
 	[CHAOS_EFFECT_X_RAY_VISION] = { "x-ray-vision", "X-Ray Vision", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_OUT_OF_BUDGET] = { "out-of-budget", "Out of Budget", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_VACUUM_CLEANER] = { "vacuum-cleaner", "Vacuum Cleaner", CHAOS_SCOPE_HUMANS },
-	[CHAOS_EFFECT_GHOSTING] = { "ghosting", "Ghosting", CHAOS_SCOPE_HUMANS, CHAOS_GHOSTING_MAX_MS },
+	[CHAOS_EFFECT_GHOSTING] = { "ghosting", "Ghosting", CHAOS_SCOPE_HUMANS, .maxDurationMS = CHAOS_GHOSTING_MAX_MS },
 	[CHAOS_EFFECT_NITRO_FUELED] = { "nitro-fueled", "Nitro-Fueled", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_WRONG_KART_GAME] = { "wrong-kart-game", "Wrong Kart Game", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_SILENT_MOVIE] = { "silent-movie", "Silent Movie", CHAOS_SCOPE_ALL },
 	[CHAOS_EFFECT_BUTTERFINGERS] = { "butterfingers", "Butterfingers", CHAOS_SCOPE_HUMANS },
-	[CHAOS_EFFECT_TILT_PANIC] = { "tilt-panic", "Tilt Panic", CHAOS_SCOPE_HUMANS },
+	[CHAOS_EFFECT_TILT_PANIC] = { "tilt-panic", "Tilt Panic", CHAOS_SCOPE_HUMANS, .needsElapsedTime = true },
 	[CHAOS_EFFECT_SHUFFLE_HAPPENS] = { "shuffle-happens", "Shuffle Happens", CHAOS_SCOPE_ALL },
 	[CHAOS_EFFECT_WRONG_ORCHESTRA] = { "wrong-orchestra", "Wrong Orchestra", CHAOS_SCOPE_ALL },
 	[CHAOS_EFFECT_EARLY_VERDICT] = { "early-verdict", "Early Verdict", CHAOS_SCOPE_ALL },

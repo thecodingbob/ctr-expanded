@@ -342,31 +342,6 @@ void Chaos_OnTurboPadContact(struct Driver *driver, bool touching)
 	}
 }
 
-static void Chaos_ApplyPlayerDriver(int player, struct Driver *driver)
-{
-	const struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
-	for (int i = 0; i < pool->numActive; i++)
-	{
-		const ChaosEffectId effect = pool->active[i].effect;
-		if (!Chaos_ActivationTargetsDriver(effect, player, driver))
-		{
-			continue;
-		}
-		if (effect == CHAOS_EFFECT_BOTTOMLESS_BAG && driver->heldItemID == HELD_ITEM_NONE)
-		{
-			VehPhysProc_StartItemRoulette(driver);
-		}
-		else if (effect == CHAOS_EFFECT_HOLE_IN_THE_TANK)
-		{
-			Chaos_ClearReserves(driver);
-		}
-		else if (effect == CHAOS_EFFECT_WUMPA_TAX && !Chaos_IsTimeStopped())
-		{
-			Chaos_TickWumpaDrain(pool->active[i].elapsedMS, driver);
-		}
-	}
-}
-
 // The hub's save screen only opens for a kart that stands still, so it must not hop there.
 static bool Chaos_IsParkedInHub(const struct Driver *driver)
 {
@@ -389,9 +364,23 @@ u32 Chaos_ApplyDriver(struct Driver *driver, u32 actions)
 	{
 		Chaos_RequestHop(driver);
 	}
-	for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
+	const struct ChaosPlayerRuntime *pool = Chaos_HumanPoolForDriver(driver);
+	if (pool == NULL)
 	{
-		Chaos_ApplyPlayerDriver(player, driver);
+		return actions;
+	}
+	if (pool->effects[CHAOS_EFFECT_BOTTOMLESS_BAG].active && driver->heldItemID == HELD_ITEM_NONE)
+	{
+		VehPhysProc_StartItemRoulette(driver);
+	}
+	if (pool->effects[CHAOS_EFFECT_HOLE_IN_THE_TANK].active)
+	{
+		Chaos_ClearReserves(driver);
+	}
+	const struct ChaosActivation *tax = &pool->effects[CHAOS_EFFECT_WUMPA_TAX];
+	if (tax->active && !Chaos_IsTimeStopped())
+	{
+		Chaos_TickWumpaDrain(tax->elapsedMS, driver);
 	}
 	return actions;
 }

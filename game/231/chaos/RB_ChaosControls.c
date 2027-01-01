@@ -30,39 +30,12 @@ static u32 Chaos_AnalogActions(const struct GamepadBuffer *pad)
 	return actions;
 }
 
-// All input effects target humans. Share one scan between axis updates,
-// held-item timing and input reads until the pool changes.
-static const struct ChaosPlayerRuntime *Chaos_InputPool(const struct Driver *driver)
-{
-	struct ChaosPlayerRuntime *pool = Chaos_HumanPoolForDriver(driver);
-	if (pool == NULL || pool->input.valid)
-	{
-		return pool;
-	}
-
-	struct ChaosInputEffects input = {.valid = true, .wobbleIndex = -1};
-	for (int i = 0; i < pool->numActive; i++)
-	{
-		const ChaosEffectId effect = pool->active[i].effect;
-		input.remap |= effect == CHAOS_EFFECT_WHO_BOUND_THIS;
-		input.mirror |= effect == CHAOS_EFFECT_MIRROR_MIRROR;
-		input.sabotage |= effect == CHAOS_EFFECT_SABOTAGE;
-		input.butterfingers |= effect == CHAOS_EFFECT_BUTTERFINGERS;
-		if (effect == CHAOS_EFFECT_TOTALLY_SOBER)
-		{
-			input.wobbleIndex = i;
-		}
-	}
-	pool->input = input;
-	return pool;
-}
-
 void Chaos_UpdateControlAxes(void)
 {
 	for (int i = 0; i < (int)len(sdata->chaosRuntime.controls); i++)
 	{
-		const struct ChaosPlayerRuntime *pool = Chaos_InputPool(sdata->gGT->drivers[i]);
-		if (pool != NULL && pool->input.remap)
+		const struct ChaosPlayerRuntime *pool = Chaos_HumanPoolForDriver(sdata->gGT->drivers[i]);
+		if (pool != NULL && pool->effects[CHAOS_EFFECT_WHO_BOUND_THIS].active)
 		{
 			struct ChaosControlShuffle *controls = &sdata->chaosRuntime.controls[i];
 			controls->analogPrev = controls->analogHeld;
@@ -174,7 +147,7 @@ static int Chaos_WobbleSteering(const struct ChaosActivation *entry, const struc
 
 static bool Chaos_IsButterfingersArmed(const struct Driver *driver, const struct ChaosPlayerRuntime *pool)
 {
-	return pool != NULL && pool->input.butterfingers &&
+	return pool != NULL && pool->effects[CHAOS_EFFECT_BUTTERFINGERS].active &&
 	       driver->heldItemID != HELD_ITEM_NONE && driver->heldItemID != HELD_ITEM_ROULETTE &&
 	       driver->itemRollTimer == 0 && driver->noItemTimer == 0;
 }
@@ -185,7 +158,7 @@ void Chaos_UpdateButterfingers(struct GameTracker *gGT)
 	{
 		const struct Driver *driver = gGT->drivers[player];
 		s16 *heldMS = &sdata->chaosRuntime.heldItemMS[player];
-		if (!Chaos_IsButterfingersArmed(driver, Chaos_InputPool(driver)))
+		if (!Chaos_IsButterfingersArmed(driver, Chaos_HumanPoolForDriver(driver)))
 		{
 			*heldMS = 0;
 		}
@@ -203,24 +176,24 @@ void Chaos_ApplyInputRules(const struct Driver *driver, struct GamepadBuffer *pa
 	{
 		return;
 	}
-	const struct ChaosPlayerRuntime *pool = Chaos_InputPool(driver);
+	const struct ChaosPlayerRuntime *pool = Chaos_HumanPoolForDriver(driver);
 	if (pool != NULL)
 	{
-		const struct ChaosInputEffects *input = &pool->input;
+		const struct ChaosActivation *effects = pool->effects;
 		// Remap physical controls before filtering the resulting gameplay actions.
-		if (input->remap)
+		if (effects[CHAOS_EFFECT_WHO_BOUND_THIS].active)
 		{
 			Chaos_RemapControls(&sdata->chaosRuntime.controls[driver->driverID], pad);
 		}
-		if (input->mirror || sdata->chaosRuntime.alwaysOn[CHAOS_EFFECT_MIRROR_MIRROR])
+		if (effects[CHAOS_EFFECT_MIRROR_MIRROR].active)
 		{
 			pad->stickLX = Chaos_InvertSteering(pad);
 		}
-		if (input->wobbleIndex >= 0)
+		if (effects[CHAOS_EFFECT_TOTALLY_SOBER].active)
 		{
-			pad->stickLX = Chaos_WobbleSteering(&pool->active[input->wobbleIndex], pad);
+			pad->stickLX = Chaos_WobbleSteering(&effects[CHAOS_EFFECT_TOTALLY_SOBER], pad);
 		}
-		if (input->sabotage)
+		if (effects[CHAOS_EFFECT_SABOTAGE].active)
 		{
 			Chaos_DisableBraking(pad);
 		}
