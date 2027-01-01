@@ -1250,6 +1250,7 @@ void AH_Garage_ThDestroy(struct Thread *t);
 void AH_Garage_Open(struct ScratchpadStruct *sps, void *hitObject);
 void AH_Garage_ThTick(struct Thread *t);
 void AH_Garage_LInB(struct Instance *inst);
+bool AH_SaveObj_IsCameraActive(const struct Driver *driver);
 void AH_SaveObj_ThDestroy(struct Thread *t);
 void AH_SaveObj_ThTick(struct Thread *t);
 void AH_SaveObj_LInB(struct Instance *savInst);

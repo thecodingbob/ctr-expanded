@@ -1204,7 +1204,23 @@ static void TestAlwaysOn(void)
 	CTR_TEST_CHECK(!Chaos_IsActiveForDriver(CHAOS_EFFECT_BIG_KART_ENERGY, first), "a hub cutscene plays by ordinary rules");
 	Chaos_Reset();
 	CTR_TEST_CHECK(first->kartScale == 1, "leaving the hub restores the kart size");
+
+	CTR_TEST_SECTION("Classic GTA yields to the hub save camera until it returns");
 	s_tracker.gameMode1 = ADVENTURE_MODE | ADVENTURE_ARENA;
+	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_DIRECTORS_CUT] = false;
+	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_CLASSIC_GTA] = true;
+	ChaosEffect_BuildExclusions(sdata->chaosSettings.alwaysOn, sdata->chaosSettings.blockedByAlwaysOn);
+	Chaos_BeginRace(&s_tracker);
+	Tick(16);
+	struct PushBuffer *view = &s_tracker.pushBuffer[0];
+	s_tracker.cameraDC[0].pushBuffer = view;
+	s_tracker.cameraDC[0].driverToFollow = first;
+	CTR_TEST_CHECK(Chaos_UsesTopDownCamera(view), "Classic GTA controls the hub view");
+	s_saveCameraDriver = first;
+	CTR_TEST_CHECK(!Chaos_UsesTopDownCamera(view), "the save camera takes priority");
+	s_saveCameraDriver = NULL;
+	CTR_TEST_CHECK(Chaos_UsesTopDownCamera(view), "the overhead view resumes after the return");
+	Chaos_Reset();
 	sdata->chaosSettings.armed = false;
 	Chaos_BeginRace(&s_tracker);
 	Tick(16);

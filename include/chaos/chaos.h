@@ -6,7 +6,7 @@ void Chaos_Reset(void);
 bool Chaos_IsRunning(const struct GameTracker *gGT);
 // A race or, for Always On alone, the Adventure hub.
 bool Chaos_RulesApply(const struct GameTracker *gGT);
-bool Chaos_IsHubView(const struct GameTracker *gGT);
+bool Chaos_IsHubViewActive(const struct GameTracker *gGT);
 bool Chaos_UsesPersonalPools(void);
 bool Chaos_IsPlayerEnabled(int player);
 void Chaos_BeginRace(struct GameTracker *gGT);

@@ -72,7 +72,11 @@ void *MEMPACK_AllocMem(s32 size, const char *name)
 	return memory;
 }
 
-void VehBirth_NullThread(struct Thread *t) { (void)t; }
+static const struct Driver *s_saveCameraDriver;
+bool AH_SaveObj_IsCameraActive(const struct Driver *driver)
+{
+	return driver != NULL && driver == s_saveCameraDriver;
+}
 void RB_GenericMine_ThTick(struct Thread *thread) { (void)thread; }
 void RB_MovingExplosive_ThTick(struct Thread *thread) { (void)thread; }
 void RB_Warpball_ThTick(struct Thread *thread) { (void)thread; }

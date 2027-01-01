@@ -221,7 +221,7 @@ bool Chaos_IsRunning(const struct GameTracker *gGT)
 }
 
 // Pausing suspends the rules but not the view.
-bool Chaos_IsHubView(const struct GameTracker *gGT)
+bool Chaos_IsHubViewActive(const struct GameTracker *gGT)
 {
 	return sdata->chaosRuntime.hubInitialized && sdata->chaosSettings.armed &&
 	       ChaosGate_IsHubEligible(gGT->gameMode1 & ~PAUSE_ALL, gGT->overlayIndex_Threads);
@@ -229,7 +229,7 @@ bool Chaos_IsHubView(const struct GameTracker *gGT)
 
 static bool Chaos_IsRunningInHub(const struct GameTracker *gGT)
 {
-	return Chaos_IsHubView(gGT) && sdata->ptrActiveMenu == NULL && sdata->Loading.stage == LOAD_IDLE &&
+	return Chaos_IsHubViewActive(gGT) && sdata->ptrActiveMenu == NULL && sdata->Loading.stage == LOAD_IDLE &&
 	       (gGT->gameMode1 & (PAUSE_ALL | DEBUG_MENU)) == 0;
 }
 
