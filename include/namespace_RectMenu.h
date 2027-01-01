@@ -267,9 +267,7 @@ struct ChaosMenuState
 	struct FullScreenMenu_Scroll scroll[CHAOS_PAGE_COUNT];
 	enum ChaosSetting visibleSettings[CHAOS_SETTING_COUNT];
 	int numSettings;
-	int effectsRow;
-	int playersRow;
-	int alwaysOnRow;
+	s16 returnRow;
 	// The effects the Effects page lists, in order; built once on entry.
 	ChaosEffectId visibleEffects[CHAOS_EFFECT_COUNT];
 	int selectedAlwaysOn;

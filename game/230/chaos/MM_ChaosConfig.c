@@ -191,21 +191,9 @@ static void Chaos_BuildSettingRows(void)
 		{
 			continue;
 		}
-		if (setting == CHAOS_SETTING_ALWAYS_ON)
+		if (setting == CHAOS_SETTING_ALWAYS_ON && !Chaos_ShowsAlwaysOn())
 		{
-			if (!Chaos_ShowsAlwaysOn())
-			{
-				continue;
-			}
-			state->alwaysOnRow = state->numSettings;
-		}
-		if (setting == CHAOS_SETTING_EFFECTS)
-		{
-			state->effectsRow = state->numSettings;
-		}
-		if (setting == CHAOS_SETTING_PLAYERS)
-		{
-			state->playersRow = state->numSettings;
+			continue;
 		}
 		state->visibleSettings[state->numSettings++] = (enum ChaosSetting)setting;
 	}
@@ -555,6 +543,13 @@ static int Chaos_PageRowCount(const struct ChaosMenuState *state)
 	return state->page == CHAOS_PAGE_ALWAYS_ON ? state->numAlwaysOn : state->numEffects;
 }
 
+// The remaining settings stay on the main page.
+static const enum ChaosPage s_chaosSubpage[CHAOS_SETTING_COUNT] = {
+	[CHAOS_SETTING_PLAYERS] = CHAOS_PAGE_PLAYERS,
+	[CHAOS_SETTING_EFFECTS] = CHAOS_PAGE_EFFECTS,
+	[CHAOS_SETTING_ALWAYS_ON] = CHAOS_PAGE_ALWAYS_ON,
+};
+
 // What Confirm does on the selected row: flip a list entry, open a page, finish the setup or
 // move a setting on to its next value.
 static void Chaos_ActivateRow(struct ChaosMenuState *state, s16 *selected, bool *finish)
@@ -566,33 +561,20 @@ static void Chaos_ActivateRow(struct ChaosMenuState *state, s16 *selected, bool 
 	}
 
 	const enum ChaosSetting setting = state->visibleSettings[*selected];
-	switch (setting)
+	if (s_chaosSubpage[setting] != CHAOS_PAGE_SETTINGS)
 	{
-	case CHAOS_SETTING_PLAYERS:
-		state->page = CHAOS_PAGE_PLAYERS;
+		state->returnRow = *selected;
+		state->page = s_chaosSubpage[setting];
 		*selected = 0;
-		break;
-	case CHAOS_SETTING_EFFECTS:
-		state->page = CHAOS_PAGE_EFFECTS;
-		*selected = 0;
-		break;
-	case CHAOS_SETTING_ALWAYS_ON:
-		state->page = CHAOS_PAGE_ALWAYS_ON;
-		*selected = 0;
-		break;
-	case CHAOS_SETTING_CONFIRM:
+	}
+	else if (setting == CHAOS_SETTING_CONFIRM)
+	{
 		*finish = true;
-		break;
-	case CHAOS_SETTING_DURATION:
-	case CHAOS_SETTING_DISTRIBUTION:
-	case CHAOS_SETTING_TRIGGER:
-	case CHAOS_SETTING_INTERVAL:
-	case CHAOS_SETTING_COOLDOWN:
+	}
+	else
+	{
 		Chaos_ActivateSetting(setting);
 		*selected = (s16)Chaos_RowForSetting(setting);
-		break;
-	case CHAOS_SETTING_COUNT:
-		break;
 	}
 }
 
@@ -604,14 +586,7 @@ static bool Chaos_Back(struct ChaosMenuState *state, s16 *selected)
 		return true;
 	}
 
-	if (state->page == CHAOS_PAGE_PLAYERS)
-	{
-		*selected = (s16)state->playersRow;
-	}
-	else
-	{
-		*selected = (s16)(state->page == CHAOS_PAGE_ALWAYS_ON ? state->alwaysOnRow : state->effectsRow);
-	}
+	*selected = state->returnRow;
 	state->page = CHAOS_PAGE_SETTINGS;
 
 	return false;
@@ -644,9 +619,8 @@ static void MM_MenuProc_ChaosConfig(struct RectMenu *menu)
 		selected = (s16)Chaos_RowForSetting(setting);
 	}
 
-	const bool effectsAction = state->page == CHAOS_PAGE_SETTINGS && state->visibleSettings[selected] == CHAOS_SETTING_EFFECTS;
-	const bool alwaysOnAction = state->page == CHAOS_PAGE_SETTINGS && state->visibleSettings[selected] == CHAOS_SETTING_ALWAYS_ON;
-	const bool playersAction = state->page == CHAOS_PAGE_SETTINGS && state->visibleSettings[selected] == CHAOS_SETTING_PLAYERS;
+	const bool opensPage = state->page == CHAOS_PAGE_SETTINGS &&
+	                       s_chaosSubpage[state->visibleSettings[selected]] != CHAOS_PAGE_SETTINGS;
 	const bool confirmDisabled = state->page == CHAOS_PAGE_SETTINGS &&
 	                             state->visibleSettings[selected] == CHAOS_SETTING_CONFIRM && !Chaos_CanConfirm();
 	// Left and Right also flip the entries of the list pages.
@@ -654,7 +628,7 @@ static void MM_MenuProc_ChaosConfig(struct RectMenu *menu)
 	                        (pad->buttonsTapped & (BTN_LEFT | BTN_RIGHT)) != 0;
 	const bool blocked = state->page == CHAOS_PAGE_EFFECTS &&
 	                     ChaosEffect_IsEnabled(sdata->chaosSettings.blockedByAlwaysOn, Chaos_EffectForRow(selected));
-	if (!blocked && (sideToggle || ((pad->buttonsTapped & (BTN_CROSS | BTN_CIRCLE)) != 0 && (!readOnly || effectsAction || alwaysOnAction || playersAction) && !confirmDisabled)))
+	if (!blocked && (sideToggle || ((pad->buttonsTapped & (BTN_CROSS | BTN_CIRCLE)) != 0 && (!readOnly || opensPage) && !confirmDisabled)))
 	{
 		FullScreenMenu_PlayChoiceSound((u32)pad->buttonsTapped);
 		Chaos_ActivateRow(state, &selected, &finish);
