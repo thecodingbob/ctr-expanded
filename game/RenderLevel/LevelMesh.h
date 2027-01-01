@@ -164,6 +164,30 @@ static inline bool LevelMesh_IsPadOverlay(const struct LevVertex *vertices, cons
 	return true;
 }
 
+// Imported surfaces may specify background order only on the four detailed faces.
+static inline int LevelMesh_BackgroundOrder(const struct QuadBlock *block)
+{
+	const int order = (s8)block->draw_order_low;
+	if (order)
+	{
+		return order;
+	}
+	const int detail = (s8)block->draw_order_high;
+	return detail > 0 && block->draw_order_high == detail * 0x01010101u ? detail : 0;
+}
+
+static inline bool LevelMesh_Overlaps(const struct LevelSurface *a, const struct LevelSurface *b)
+{
+	for (int axis = 0; axis < 3; axis++)
+	{
+		if (a->bounds[0][axis] > b->bounds[1][axis] || a->bounds[1][axis] < b->bounds[0][axis])
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 // Keep the pad at its true depth against karts. Include road blocks sharing
 // an edge because the road can extend slightly above the pad at that edge.
 static inline void LevelMesh_MarkPadGround(struct LevelMesh *mesh, const struct mesh_info *source, const struct LevelSurface *pad)
@@ -171,14 +195,13 @@ static inline void LevelMesh_MarkPadGround(struct LevelMesh *mesh, const struct 
 	for (int k = 0; k < source->numQuadBlock; k++)
 	{
 		const struct QuadBlock *block = &source->ptrQuadBlockArray[k];
-		if ((s8)block->draw_order_low <= 0 || mesh->animated[k] || (block->quadFlags & (QUADBLOCK_FLAG_TRIGGER | QUADBLOCK_FLAG_COLLISION_SURFACE)))
+		if (mesh->animated[k] || (block->quadFlags & (QUADBLOCK_FLAG_TRIGGER | QUADBLOCK_FLAG_COLLISION_SURFACE)) ||
+		    (!(s8)block->draw_order_low && !(block->quadFlags & QUADBLOCK_FLAG_GROUND)) || LevelMesh_BackgroundOrder(block) <= 0)
 		{
 			continue;
 		}
 		struct LevelSurface *road = &mesh->surfaces[k];
-		if (!road->turboPad && road->bounds[0][0] <= pad->bounds[1][0] && road->bounds[1][0] >= pad->bounds[0][0] &&
-		    road->bounds[0][2] <= pad->bounds[1][2] && road->bounds[1][2] >= pad->bounds[0][2] &&
-		    road->bounds[0][1] <= pad->bounds[1][1] && road->bounds[1][1] >= pad->bounds[0][1])
+		if (!road->turboPad && LevelMesh_Overlaps(road, pad))
 		{
 			road->behindOverlay = true;
 		}
@@ -205,6 +228,7 @@ static inline void LevelMesh_FindPads(struct LevelMesh *mesh, const struct mesh_
 		{
 			continue;
 		}
+		struct LevelSurface *match = NULL;
 		for (int k = 0; k < source->numQuadBlock; k++)
 		{
 			const struct QuadBlock *pad = &source->ptrQuadBlockArray[k];
@@ -212,30 +236,106 @@ static inline void LevelMesh_FindPads(struct LevelMesh *mesh, const struct mesh_
 			if (!mesh->animated[k] && !(pad->quadFlags & (QUADBLOCK_FLAG_TRIGGER | QUADBLOCK_FLAG_COLLISION_SURFACE)) &&
 			    LevelMesh_IsPadOverlay(source->ptrVertexArray, pad->index, trigger->index))
 			{
-				// Sewer Speedway gives the pad and road the same positive order.
-				mesh->surfaces[k].turboPad = true;
-				mesh->surfaces[k].behindOverlay = false;
-				LevelMesh_MarkPadGround(mesh, source, &mesh->surfaces[k]);
-				break;
+				// A road can have the exact pad footprint. Prefer the foreground
+				// match, keeping the first on ties (Sewer Speedway).
+				if (LevelMesh_BackgroundOrder(pad) <= 0)
+				{
+					match = &mesh->surfaces[k];
+					break;
+				}
+				if (!match)
+				{
+					match = &mesh->surfaces[k];
+				}
 			}
+		}
+		if (match)
+		{
+			match->turboPad = true;
+			match->behindOverlay = false;
+			LevelMesh_MarkPadGround(mesh, source, match);
 		}
 	}
 }
 
-// A sign can have neutral order when its supporting wall carries the
-// positive order. Require a common plane and a strict inset on both axes.
+static const int levelMeshEdges[][3] = {{0, 4, 1}, {2, 8, 3}, {0, 5, 2}, {1, 7, 3}};
+
+// A banner may span only half a curved wall. Its seam can have separate
+// vertices for shading, so compare positions along the lower edge.
+static inline bool LevelMesh_SharesBase(const struct LevVertex *vertices, const u16 *wall, const u16 *panel)
+{
+	for (size_t i = 0; i < len(levelMeshEdges); i++)
+	{
+		const int *edge = levelMeshEdges[i];
+		const SVec3 *a = &vertices[panel[edge[0]]].pos;
+		const SVec3 *b = &vertices[panel[edge[2]]].pos;
+		if (a->y >= vertices[panel[6]].pos.y || b->y >= vertices[panel[6]].pos.y ||
+		    (a->x == b->x && a->z == b->z))
+		{
+			continue;
+		}
+		for (size_t j = 0; j < len(levelMeshEdges); j++)
+		{
+			bool foundA = false, foundB = false;
+			for (size_t k = 0; k < len(levelMeshEdges[j]); k++)
+			{
+				const SVec3 *p = &vertices[wall[levelMeshEdges[j][k]]].pos;
+				foundA |= !memcmp(a, p, sizeof(*a));
+				foundB |= !memcmp(b, p, sizeof(*b));
+			}
+			if (foundA && foundB)
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+static inline bool LevelMesh_HasBanner(const struct LevelMesh *mesh, const struct mesh_info *source, int i)
+{
+	const struct LevelSurface *wall = &mesh->surfaces[i];
+	for (int j = 0; j < source->numQuadBlock; j++)
+	{
+		const struct QuadBlock *panel = &source->ptrQuadBlockArray[j];
+		const struct LevelSurface *sign = &mesh->surfaces[j];
+		if (mesh->animated[j] || (s8)panel->draw_order_low || panel->draw_order_high ||
+		    (panel->quadFlags & (QUADBLOCK_FLAG_COLLISION_SURFACE | QUADBLOCK_FLAG_GROUND | QUADBLOCK_FLAG_TRIGGER)) ||
+		    sign->bounds[0][1] < wall->bounds[0][1] || sign->bounds[1][1] >= wall->bounds[1][1] ||
+		    !LevelMesh_Overlaps(wall, sign))
+		{
+			continue;
+		}
+		if (LevelMesh_SharesBase(source->ptrVertexArray, source->ptrQuadBlockArray[i].index, panel->index))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+// A sign can have neutral order when its supporting wall carries the positive order.
 static inline void LevelMesh_FindWallOverlays(struct LevelMesh *mesh, const struct mesh_info *source)
 {
 	for (int i = 0; i < source->numQuadBlock; i++)
 	{
 		const struct QuadBlock *block = &source->ptrQuadBlockArray[i];
-		const int order = (s8)block->draw_order_low;
+		const int order = LevelMesh_BackgroundOrder(block);
 		if (mesh->animated[i] || order <= 0 || (block->draw_order_low & QUADBLOCK_DRAW_ORDER_LOW_DOUBLE_SIDED) ||
 		    block->draw_order_high != order * 0x01010101u)
 		{
 			continue;
 		}
 		struct LevelSurface *wall = &mesh->surfaces[i];
+		if (!(s8)block->draw_order_low)
+		{
+			if (wall->structuralWall && (block->quadFlags & QUADBLOCK_FLAG_COLLISION_SURFACE) &&
+			    LevelMesh_HasBanner(mesh, source, i))
+			{
+				wall->behindOverlay = true;
+			}
+			continue;
+		}
 		const int axis = wall->bounds[0][0] == wall->bounds[1][0] ? 0 : 2;
 		const int width = 2 - axis;
 		const int plane = wall->bounds[0][axis];
@@ -262,8 +362,6 @@ static inline void LevelMesh_FindWallOverlays(struct LevelMesh *mesh, const stru
 		}
 	}
 }
-
-static const int levelMeshEdges[][3] = {{0, 4, 1}, {2, 8, 3}, {0, 5, 2}, {1, 7, 3}};
 
 static inline bool LevelMesh_WallShape(const struct LevelSurface *surface, const struct QuadBlock *block)
 {
@@ -556,8 +654,8 @@ static inline bool LevelMesh_Build(struct LevelMesh *mesh, const struct Level *l
 	}
 	LevelMesh_FindPads(&result, source, level);
 
-	LevelMesh_FindWallOverlays(&result, source);
 	LevelMesh_FindStructuralWalls(&result, source);
+	LevelMesh_FindWallOverlays(&result, source);
 	*mesh = result;
 	return true;
 }
