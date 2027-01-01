@@ -6,7 +6,7 @@
 static inline bool ChaosSave_IsSupported(const struct ChaosSettingsSaved *saved)
 {
 	return saved->format == CHAOS_SAVE_FORMAT_V1 || saved->format == CHAOS_SAVE_FORMAT_V2 ||
-	       saved->format == CHAOS_SAVE_FORMAT_V3;
+	       saved->format == CHAOS_SAVE_FORMAT_V3 || saved->format == CHAOS_SAVE_FORMAT_V4;
 }
 
 static inline bool ChaosSave_IsArmed(const struct ChaosSettingsSaved *saved)
@@ -22,51 +22,104 @@ static inline void ChaosSave_Decode(const struct ChaosSettingsSaved *saved, stru
 		return;
 	}
 
-	settings->durationSeconds = saved->durationSeconds;
-	settings->triggerIntervalSeconds = saved->triggerIntervalSeconds;
-	settings->trigger = saved->trigger < CHAOS_TRIGGER_COUNT ? saved->trigger : CHAOS_TRIGGER_RANDOM;
+	const bool v4 = saved->format == CHAOS_SAVE_FORMAT_V4;
+	const int triggerCount = v4 ? CHAOS_TRIGGER_COUNT : CHAOS_TRIGGER_NONE;
+	settings->trigger = saved->trigger < triggerCount ? saved->trigger : CHAOS_TRIGGER_RANDOM;
 	settings->armed = ChaosSave_IsArmed(saved);
-	settings->cooldownSeconds = CHAOS_COOLDOWN_DEFAULT_SECONDS;
-	int effectCapacity = CHAOS_SAVE_EFFECT_CAPACITY;
-	if (saved->format == CHAOS_SAVE_FORMAT_V3)
+	if (v4)
 	{
-		settings->cooldownSeconds = saved->v3.cooldownSeconds;
-		// The bytes past the V3 bitset hold options, not effects.
-		effectCapacity = CHAOS_SAVE_V3_EFFECT_CAPACITY;
-	}
-	for (int id = 0; id < CHAOS_EFFECT_COUNT && id < effectCapacity; id++)
-	{
-		settings->effects[id] = ChaosEffect_Def((ChaosEffectId)id) != NULL &&
-		    (saved->effectBits[id / 8] & (1u << (id % 8))) != 0;
-	}
-	settings->enabledCount = (u8)ChaosEffect_CountEnabled(settings->effects);
-	if (saved->format != CHAOS_SAVE_FORMAT_V1)
-	{
-		settings->distribution = saved->v2.distribution < CHAOS_DISTRIBUTION_COUNT
-		                             ? saved->v2.distribution : CHAOS_DISTRIBUTION_SHARED;
+		settings->durationSeconds = saved->timersAndPlayers.durationSeconds;
+		settings->triggerIntervalSeconds = saved->timersAndPlayers.triggerIntervalSeconds;
+		settings->cooldownSeconds = saved->timersAndPlayers.cooldownSeconds;
+		const u8 flags = saved->timersAndPlayers.playerFlags;
+		settings->distribution = (flags & CHAOS_SAVE_PERSONAL) ? CHAOS_DISTRIBUTION_PER_PLAYER : CHAOS_DISTRIBUTION_SHARED;
 		for (int player = 0; player < CHAOS_MAX_HUMAN_PLAYERS; player++)
 		{
-			settings->disabledPlayers[player] = saved->v2.disabledPlayers[player] != 0;
+			settings->disabledPlayers[player] = (flags & (1u << player)) != 0;
 		}
 	}
+	else
+	{
+		settings->durationSeconds = saved->durationSeconds;
+		settings->triggerIntervalSeconds = saved->triggerIntervalSeconds;
+		settings->cooldownSeconds = saved->format == CHAOS_SAVE_FORMAT_V3 ? saved->v3.cooldownSeconds : CHAOS_COOLDOWN_DEFAULT_SECONDS;
+		if (saved->format != CHAOS_SAVE_FORMAT_V1)
+		{
+			settings->distribution = saved->v2.distribution < CHAOS_DISTRIBUTION_COUNT
+			                             ? saved->v2.distribution : CHAOS_DISTRIBUTION_SHARED;
+			for (int player = 0; player < CHAOS_MAX_HUMAN_PLAYERS; player++)
+			{
+				settings->disabledPlayers[player] = saved->v2.disabledPlayers[player] != 0;
+			}
+		}
+	}
+	for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)
+	{
+		const u8 bit = (u8)(1u << (id % 8));
+		settings->effects[id] = ChaosEffect_Def((ChaosEffectId)id) != NULL && (saved->effectBits[id / 8] & bit) != 0;
+		// Replay in catalogue order so the higher ID wins a conflicting pair.
+		if (v4 && (saved->v4.alwaysOnBits[id / 8] & bit) != 0)
+		{
+			ChaosEffect_SetAlwaysOn(settings->alwaysOn, (ChaosEffectId)id, true);
+		}
+	}
+	settings->enabledCount = (u8)ChaosEffect_CountEnabled(settings->effects);
+	ChaosEffect_BuildExclusions(settings->alwaysOn, settings->blockedByAlwaysOn);
+}
+
+static inline bool ChaosSave_UsesAlwaysOn(const struct ChaosSettings *settings)
+{
+	if (!settings->armed)
+	{
+		return false;
+	}
+	if (settings->trigger == CHAOS_TRIGGER_NONE)
+	{
+		return true;
+	}
+	for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)
+	{
+		if (settings->alwaysOn[id] && ChaosEffect_CanStayOn((ChaosEffectId)id))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 static inline void ChaosSave_Encode(const struct ChaosSettings *settings, struct ChaosSettingsSaved *saved)
 {
-	// Clear first so every unassigned bit stays disabled, even over an old slot.
 	memset(saved, 0, sizeof(*saved));
-	saved->durationSeconds = settings->durationSeconds;
-	saved->triggerIntervalSeconds = settings->triggerIntervalSeconds;
+	const bool v4 = ChaosSave_UsesAlwaysOn(settings);
+	saved->format = v4 ? CHAOS_SAVE_FORMAT_V4 : CHAOS_SAVE_FORMAT_V3;
 	saved->trigger = settings->trigger;
 	saved->armed = settings->armed;
-	saved->format = CHAOS_SAVE_FORMAT_V3;
 	for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)
 	{
+		const u8 bit = (u8)(1u << (id % 8));
 		if (ChaosEffect_IsEnabled(settings->effects, (ChaosEffectId)id))
 		{
-			saved->v3.effectBits[id / 8] |= (u8)(1u << (id % 8));
+			saved->effectBits[id / 8] |= bit;
+		}
+		if (v4 && settings->alwaysOn[id] && ChaosEffect_CanStayOn((ChaosEffectId)id))
+		{
+			saved->v4.alwaysOnBits[id / 8] |= bit;
 		}
 	}
+	if (v4)
+	{
+		saved->timersAndPlayers.durationSeconds = (u8)settings->durationSeconds;
+		saved->timersAndPlayers.triggerIntervalSeconds = (u8)settings->triggerIntervalSeconds;
+		saved->timersAndPlayers.cooldownSeconds = settings->cooldownSeconds;
+		saved->timersAndPlayers.playerFlags = settings->distribution == CHAOS_DISTRIBUTION_PER_PLAYER ? CHAOS_SAVE_PERSONAL : 0;
+		for (int player = 0; player < CHAOS_MAX_HUMAN_PLAYERS; player++)
+		{
+			saved->timersAndPlayers.playerFlags |= (u8)(settings->disabledPlayers[player] << player);
+		}
+		return;
+	}
+	saved->durationSeconds = settings->durationSeconds;
+	saved->triggerIntervalSeconds = settings->triggerIntervalSeconds;
 	saved->v3.cooldownSeconds = settings->cooldownSeconds;
 	saved->v3.distribution = settings->distribution;
 	for (int player = 0; player < CHAOS_MAX_HUMAN_PLAYERS; player++)

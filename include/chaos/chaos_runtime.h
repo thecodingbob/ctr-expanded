@@ -41,9 +41,14 @@ struct ChaosDeferredImpact
 	s16 attackerSlot;
 };
 
+// Activations and ticking IDs only store valid catalogue entries, never CHAOS_EFFECT_NONE.
+CTR_STATIC_ASSERT(CHAOS_EFFECT_COUNT - 1 <= UINT8_MAX);
+
 struct ChaosActivation
 {
-	ChaosEffectId effect;
+	u8 effect;
+	bool active;
+	bool alwaysOn;
 	s32 remainingMS;
 	s32 noticeRemainingMS;
 	s32 elapsedMS;
@@ -108,8 +113,11 @@ struct ChaosIdentity
 
 struct ChaosPlayerRuntime
 {
-	struct ChaosActivation active[CHAOS_MAX_ACTIVATIONS];
-	int numActive;
+	struct ChaosActivation effects[CHAOS_EFFECT_COUNT];
+	// Activation order for timed effects and permanent effects that need elapsed time.
+	u8 tickingIds[CHAOS_EFFECT_COUNT];
+	int numTicking;
+	int numTimed;
 	struct ChaosActivation instantNotices[CHAOS_MAX_INSTANT_NOTICES];
 	int numInstantNotices;
 	s32 intervalRemainingMS;
@@ -137,6 +145,8 @@ struct ChaosRuntime
 	// Bot and world effects reach every pool, so their cooldowns are shared.
 	s32 globalEffectCooldownMS[CHAOS_EFFECT_COUNT];
 	bool raceInitialized;
+	// Set instead of raceInitialized in the Adventure hub, where only Always On runs.
+	bool hubInitialized;
 	bool touchingTurboPad[CHAOS_MAX_HUMAN_PLAYERS];
 	// Outlasts Ghosting while the kart is still inside something.
 	bool ghost[CHAOS_MAX_HUMAN_PLAYERS];

@@ -72,6 +72,11 @@ void *MEMPACK_AllocMem(s32 size, const char *name)
 	return memory;
 }
 
+static const struct Driver *s_saveCameraDriver;
+bool AH_SaveObj_IsCameraActive(const struct Driver *driver)
+{
+	return driver != NULL && driver == s_saveCameraDriver;
+}
 void RB_GenericMine_ThTick(struct Thread *thread) { (void)thread; }
 void RB_MovingExplosive_ThTick(struct Thread *thread) { (void)thread; }
 void RB_Warpball_ThTick(struct Thread *thread) { (void)thread; }
@@ -469,7 +474,14 @@ void Bank_ResetAllocator(void) {}
 void Audio_SetDefaults(void) {}
 void Music_SetDefaults(void) {}
 static int s_musicRequests, s_musicRestores;
+static int s_musicOverrides;
 static uint64_t s_requestedSong;
+bool Music_SetOverride(const struct MusicSelection *selection)
+{
+	s_requestedSong = selection->song;
+	s_musicOverrides++;
+	return true;
+}
 static bool s_canChangeBank;
 static int s_bankChanges, s_shuffles;
 bool Music_CanChangeBank(void) { return s_canChangeBank; }
@@ -479,7 +491,8 @@ void Music_Shuffle(enum MusicShuffleTarget target, uint32_t random)
 	if (target == MUSIC_SHUFFLE_BANK) { s_bankChanges++; }
 	else { s_shuffles++; }
 }
-void Music_PreloadCatalog(void) {}
+static int s_musicPreloads;
+void Music_PreloadCatalog(void) { s_musicPreloads++; }
 void Music_PlayTemporary(uint64_t song) { s_requestedSong = song; s_musicRequests++; }
 void Music_RestoreAssignment(void) { s_musicRestores++; }
 unsigned int SpuSetReverbVoice(int enabled, unsigned int voices)
@@ -680,6 +693,22 @@ void COLL_SearchBSP_CallbackPARAM(struct BSP *root, struct BoundingBox *bbox, Co
 #undef VehPhysForce_RotAxisAngle
 #undef VehPhysCrash_ConvertVecToSpeed
 #include <game/231/chaos/RB_Chaos.c>
+
+static inline const struct ChaosActivation *TickingEntry(const struct ChaosPlayerRuntime *pool, int index)
+{
+	if (index < 0 || index >= pool->numTicking)
+	{
+		CtrTest_Bail("missing ticking Chaos activation");
+	}
+	return &pool->effects[pool->tickingIds[index]];
+}
+
+static inline void ClearTestActivations(struct ChaosPlayerRuntime *pool)
+{
+	memset(pool->effects, 0, sizeof(pool->effects));
+	pool->numTicking = 0;
+	pool->numTimed = 0;
+}
 
 static const char *s_externalCommand;
 static int s_externalReads;

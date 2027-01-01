@@ -5,9 +5,13 @@
 #include <chaos/chaos_effect.h>
 
 struct Driver;
+struct GameTracker;
+struct ChaosPlayerRuntime;
 
 // Race-pool queries shared by the Chaos implementation modules.
 int Chaos_PlayerPoolCount(void);
+bool Chaos_IsOnGrid(const struct GameTracker *gGT);
+const struct ChaosPlayerRuntime *Chaos_HumanPoolForDriver(const struct Driver *driver);
 bool Chaos_HasEnabledPlayer(void);
 bool Chaos_PlayerCanReceive(int player);
 // False while the effect is active for the player's targets or still cooling down.

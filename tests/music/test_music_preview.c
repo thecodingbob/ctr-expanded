@@ -107,6 +107,13 @@ void Music_Adjust(u32 song, int tempo, struct SongSet *set, u32 bits)
 	s_started++;
 }
 
+static int s_hubLayerChanges;
+void CseqMusic_AdvHubSwap(u16 song, struct SongSet *set, int bits)
+{
+	CTR_TEST_CHECK(song == 0 && set == &sdata->advHubSongSet && bits != 0, "change the resident hub layers");
+	s_hubLayerChanges++;
+}
+
 static void FinishLoad(void)
 {
 	s_loading = 0;
@@ -163,14 +170,17 @@ int main(void)
 	MusicPreview_Shutdown();
 	CTR_TEST_CHECK(!MusicPreview_Busy() && s_freed == 6, "shutdown releases queued selection");
 	CTR_TEST_SECTION("selection boundaries");
-	CTR_TEST_CHECK(!Music_OnHubChange() && !s_draws, "unconfigured hubs keep vanilla layer changes");
+	Music_OnHubChange(MusicBinding_HubMask(GEM_STONE_VALLEY));
+	CTR_TEST_CHECK(s_hubLayerChanges == 1 && !s_draws, "unconfigured hubs keep vanilla layer changes");
 	tracker.levelID = N_SANITY_BEACH;
 	s_choice = &first;
-	CTR_TEST_CHECK(Music_OnHubChange() && s_target.level == N_SANITY_BEACH && s_levelSequence == &seq,
+	Music_OnHubChange(MusicBinding_HubMask(tracker.levelID));
+	CTR_TEST_CHECK(s_hubMask == MusicBinding_HubMask(tracker.levelID) && s_target.level == N_SANITY_BEACH && s_levelSequence == &seq,
 	               "direct hub crossing selects one assignment");
 	s_choice = NULL;
 	tracker.levelID = GEM_STONE_VALLEY;
-	CTR_TEST_CHECK(Music_OnHubChange() && !s_levelSequence, "return to unassigned hub releases music");
+	Music_OnHubChange(MusicBinding_HubMask(tracker.levelID));
+	CTR_TEST_CHECK(s_hubMask == MusicBinding_HubMask(tracker.levelID) && !s_levelSequence, "return to unassigned hub releases music");
 	tracker.levelID = CRASH_COVE;
 	tracker.bossID = 2;
 	tracker.gameMode1 = (s32)ADVENTURE_BOSS;
@@ -393,6 +403,13 @@ int main(void)
 	struct MusicCorrection correction = {.from.index = 3, .to.index = 9};
 	struct MusicSelection selection = {.song = 77, .bank = 15, .corrections = &correction, .count = 1};
 	CTR_TEST_CHECK(Music_SetOverride(&selection), "install a specific bank and mapping");
+	starts = s_started;
+	const int previousLevel = tracker.levelID;
+	tracker.levelID = N_SANITY_BEACH;
+	Music_OnHubChange(MusicBinding_HubMask(tracker.levelID));
+	CTR_TEST_CHECK(s_activeMusic == &next && s_started == starts && s_hubLayerChanges == 1,
+	               "a hub crossing neither restarts the override nor changes its layers");
+	tracker.levelID = previousLevel;
 	correction.to.index = 10;
 	selection.bank = 16;
 	CTR_TEST_CHECK(!Music_SetOverride(&(struct MusicSelection){.song = 99}) && s_activeMusic == &next,

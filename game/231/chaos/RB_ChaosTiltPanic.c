@@ -1,4 +1,5 @@
 #include <common.h>
+#include "RB_ChaosRuntime.h"
 
 // Tilt Panic drags karts to one side and rolls their camera to match, swaying slowly
 // from side to side.
@@ -15,22 +16,16 @@ enum
 
 static const struct ChaosActivation *Chaos_FindTiltPanic(const struct Driver *driver)
 {
-	if (!Chaos_IsRunning(sdata->gGT))
+	if (!Chaos_RulesApply(sdata->gGT) || (sdata->chaosRuntime.hubInitialized && AH_SaveObj_IsCameraActive(driver)))
 	{
 		return NULL;
 	}
-	for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
+	const struct ChaosPlayerRuntime *pool = Chaos_HumanPoolForDriver(driver);
+	if (pool == NULL || !pool->effects[CHAOS_EFFECT_TILT_PANIC].active)
 	{
-		const struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
-		for (int i = 0; i < pool->numActive; i++)
-		{
-			if (pool->active[i].effect == CHAOS_EFFECT_TILT_PANIC && Chaos_ActivationTargetsDriver(CHAOS_EFFECT_TILT_PANIC, player, driver))
-			{
-				return &pool->active[i];
-			}
-		}
+		return NULL;
 	}
-	return NULL;
+	return &pool->effects[CHAOS_EFFECT_TILT_PANIC];
 }
 
 // Signed fraction of FP(1.0): positive leans to the kart's right.
@@ -41,7 +36,11 @@ static int Chaos_TiltPanicAmount(const struct Driver *driver)
 	{
 		return 0;
 	}
-	s32 ramp = entry->elapsedMS < entry->remainingMS ? entry->elapsedMS : entry->remainingMS;
+	s32 ramp = entry->elapsedMS;
+	if (!entry->alwaysOn && entry->remainingMS < ramp)
+	{
+		ramp = entry->remainingMS;
+	}
 	if (ramp > CHAOS_TILT_PANIC_RAMP_MS)
 	{
 		ramp = CHAOS_TILT_PANIC_RAMP_MS;
@@ -59,7 +58,7 @@ static int Chaos_TiltPanicPush(const struct Driver *driver)
 {
 	const bool held = driver != NULL && (driver->kartState == KS_MASK_GRABBED || driver->kartState == KS_ENGINE_REVVING ||
 	                                     driver->kartState == KS_WARP_PAD || driver->kartState == KS_FREEZE);
-	return held ? 0 : Chaos_TiltPanicAmount(driver) * CHAOS_TILT_PANIC_PUSH_SPEED / FP(1.0);
+	return held || Chaos_IsOnGrid(sdata->gGT) ? 0 : Chaos_TiltPanicAmount(driver) * CHAOS_TILT_PANIC_PUSH_SPEED / FP(1.0);
 }
 
 void Chaos_PushDriver(struct Driver *driver)

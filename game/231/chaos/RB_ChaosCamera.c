@@ -77,9 +77,9 @@ static bool Chaos_TopDownHidesInstance(const struct Driver *driver, const struct
 static const struct Driver *Chaos_TopDownDriver(const struct PushBuffer *pushBuffer)
 {
 	const struct GameTracker *tracker = sdata->gGT;
-	if (pushBuffer == NULL || !sdata->chaosRuntime.raceInitialized || !sdata->chaosSettings.armed ||
-	    !ChaosGate_IsRaceEligible(tracker->gameMode1 & ~PAUSE_ALL, tracker->overlayIndex_Threads,
-	                             tracker->trafficLightsTimer < 1))
+	const bool raceView = sdata->chaosRuntime.raceInitialized && sdata->chaosSettings.armed &&
+	                      ChaosGate_IsRaceEligible(tracker->gameMode1 & ~PAUSE_ALL, tracker->overlayIndex_Threads, true);
+	if (pushBuffer == NULL || (!raceView && !Chaos_IsHubViewActive(tracker)))
 	{
 		return NULL;
 	}
@@ -96,7 +96,11 @@ static const struct Driver *Chaos_TopDownDriver(const struct PushBuffer *pushBuf
 		return NULL;
 	}
 	const struct Driver *driver = camera->driverToFollow;
-	return Chaos_HasEffectForDriver(CHAOS_EFFECT_CLASSIC_GTA, driver) && (driver->actionsFlagSet & ACTION_BOT) == 0 ? driver : NULL;
+	if (!Chaos_HasEffectForDriver(CHAOS_EFFECT_CLASSIC_GTA, driver) || (driver->actionsFlagSet & ACTION_BOT) != 0)
+	{
+		return NULL;
+	}
+	return !raceView && AH_SaveObj_IsCameraActive(driver) ? NULL : driver;
 }
 
 // Returns whether the view moved overhead, which changes what the camera must see.
@@ -140,7 +144,9 @@ bool Chaos_HideCameraInstance(const struct PushBuffer *pushBuffer, const struct 
 
 bool Chaos_UsesDirectorsCut(const struct Driver *driver)
 {
-	return sdata->chaosRuntime.raceInitialized && driver != NULL && (driver->actionsFlagSet & ACTION_BOT) == 0 &&
+	// The chase camera finishes the fly-in and releases the starting lights.
+	return sdata->chaosRuntime.raceInitialized && (sdata->gGT->gameMode1 & START_OF_RACE) == 0 &&
+	       driver != NULL && (driver->actionsFlagSet & ACTION_BOT) == 0 &&
 	       Chaos_HasEffectForDriver(CHAOS_EFFECT_DIRECTORS_CUT, driver);
 }
 

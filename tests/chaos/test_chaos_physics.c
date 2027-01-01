@@ -58,7 +58,7 @@ static void TestGravityEffects(void)
 	Chaos_Activate(CHAOS_EFFECT_FLY_ME_TO_THE_MOON, 3000);
 	Chaos_Activate(CHAOS_EFFECT_FLY_ME_TO_THE_MOON, 2000);
 	Chaos_Activate(CHAOS_EFFECT_HEAVY_METAL, 1000);
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 2, "Heavy Karts replaces Low Gravity but preserves unrelated effects");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 2, "Heavy Karts replaces Low Gravity but preserves unrelated effects");
 	CTR_TEST_CHECK(!Chaos_IsActive(CHAOS_EFFECT_FLY_ME_TO_THE_MOON), "replaced Low Gravity entries are permanently deactivated");
 	CTR_TEST_CHECK(Chaos_IsActive(CHAOS_EFFECT_GROUNDED), "gravity replacement leaves No Hopping active");
 	CTR_TEST_CHECK_EQ(Chaos_GravityForDriver(&human), 1680, "Grounded multiplies Heavy Metal gravity by 70 percent");
@@ -193,10 +193,10 @@ static void TestSpeedEffects(void)
 	Chaos_Activate(CHAOS_EFFECT_SUNDAY_DRIVER, 3000);
 	Chaos_Activate(CHAOS_EFFECT_SUNDAY_DRIVER, 3000);
 	Chaos_Activate(CHAOS_EFFECT_SUNDAY_DRIVER, 3000);
-	const struct ChaosActivation gravity = sdata->chaosRuntime.players[0].active[0];
+	const struct ChaosActivation gravity = *TickingEntry(&sdata->chaosRuntime.players[0], 0);
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_GOTTA_GO_FAST, 1000), "Super Speed can replace a refreshed cap");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, 2, "replacement removes the cap but keeps the unrelated gravity effect");
-	CTR_TEST_CHECK(memcmp(&gravity, &sdata->chaosRuntime.players[0].active[0], sizeof(gravity)) == 0, "replacement preserves unrelated timers and order");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, 2, "replacement removes the cap but keeps the unrelated gravity effect");
+	CTR_TEST_CHECK(memcmp(&gravity, TickingEntry(&sdata->chaosRuntime.players[0], 0), sizeof(gravity)) == 0, "replacement preserves unrelated timers and order");
 	CTR_TEST_CHECK(!Chaos_IsActive(CHAOS_EFFECT_SUNDAY_DRIVER), "replaced caps are deactivated immediately");
 	Tick(1000);
 	CTR_TEST_CHECK_EQ(Chaos_SpeedForDriver(&human, 12000), 12000, "Super Speed expiry cannot revive replaced caps");

@@ -337,9 +337,11 @@ static void TestTriggerLayoutAndIntervalRetention(void)
 		const bool timed = expectedTrigger == CHAOS_TRIGGER_RANDOM || expectedTrigger == CHAOS_TRIGGER_INTERVAL ||
 		                   expectedTrigger == CHAOS_TRIGGER_EXTERNAL;
 		CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, expectedTrigger, "Cross cycles the stored trigger");
-		CTR_TEST_CHECK_EQ(s_drawnRows, timed ? 8 : 7, "the destination layout includes multiplayer options in the same frame");
+		const bool triggers = expectedTrigger != CHAOS_TRIGGER_NONE;
+		const int pickupRows = triggers ? 8 : 5;
+		CTR_TEST_CHECK_EQ(s_drawnRows, timed ? 9 : pickupRows, "the destination layout includes multiplayer options in the same frame");
 		CTR_TEST_CHECK(s_drewInterval == timed, "Interval is present only for timed triggers");
-		CTR_TEST_CHECK(s_drewEffects && s_drewConfirm, "Effects and Confirm remain visible after every trigger change");
+		CTR_TEST_CHECK(s_drewEffects == triggers && s_drewConfirm, "Confirm always remains, and Effects while a trigger can start them");
 		CTR_TEST_CHECK_EQ(sdata->chaosSettings.triggerIntervalSeconds, 25, "hiding Interval never loses its value");
 		if (expectedTrigger == CHAOS_TRIGGER_EXTERNAL)
 		{
@@ -356,7 +358,7 @@ static void TestEffectsCommitAndPageTransitions(void)
 {
 	CTR_TEST_SECTION("effect toggles commit directly and Back draws the destination page");
 	EnterSetup();
-	MM_menuChaosConfig.rowSelected = sdata->chaosMenu.effectsRow;
+	MM_menuChaosConfig.rowSelected = Chaos_RowForSetting(CHAOS_SETTING_EFFECTS);
 	Frame(BTN_CROSS, 0);
 	CTR_TEST_CHECK(s_drawnTitle == LANG_GetString(LNG_EXPANDED_CHAOS_EFFECTS_TITLE), "opening Effects draws its title immediately");
 	CTR_TEST_CHECK_EQ(s_drawnRows, FULLSCREEN_MENU_MAX_VISIBLE_ROWS, "Effects uses the shared visible-row limit");
@@ -367,8 +369,8 @@ static void TestEffectsCommitAndPageTransitions(void)
 	CTR_TEST_CHECK_EQ(sdata->chaosSettings.enabledCount, CHAOS_EFFECT_COUNT - 1, "the cached count changes with the toggle");
 	Frame(BTN_TRIANGLE, 0);
 	CTR_TEST_CHECK(s_drawnTitle == LANG_GetString(LNG_EXPANDED_CHAOS_SETUP_TITLE), "Back draws Settings immediately");
-	CTR_TEST_CHECK_EQ(MM_menuChaosConfig.rowSelected, sdata->chaosMenu.effectsRow, "Back selects the Effects action");
-	CTR_TEST_CHECK_EQ(s_drawnRows, 8, "the return frame contains all multiplayer settings rows");
+	CTR_TEST_CHECK_EQ(MM_menuChaosConfig.rowSelected, Chaos_RowForSetting(CHAOS_SETTING_EFFECTS), "Back selects the Effects action");
+	CTR_TEST_CHECK_EQ(s_drawnRows, 9, "the return frame contains all multiplayer settings rows");
 	CTR_TEST_CHECK_EQ(s_returns, 0, "Effects Back stays inside the setup screen");
 	MM_menuChaosConfig.rowSelected = sdata->chaosMenu.numSettings - 1;
 	Frame(BTN_CROSS, 0);
@@ -382,7 +384,7 @@ static void TestRosterIsCountedOnEntry(void)
 	CTR_TEST_SECTION("Effects draws from the roster counted on entry");
 	EnterSetup();
 	s_rosterQueries = 0;
-	MM_menuChaosConfig.rowSelected = sdata->chaosMenu.effectsRow;
+	MM_menuChaosConfig.rowSelected = Chaos_RowForSetting(CHAOS_SETTING_EFFECTS);
 	Frame(BTN_CROSS, 0);
 	Frame(BTN_DOWN, 0);
 	Frame(BTN_CROSS, 0);
@@ -395,7 +397,7 @@ static void TestConfirmRequiresAnEffect(void)
 {
 	CTR_TEST_SECTION("Confirm requires at least one selected effect and updates after toggling");
 	EnterSetup();
-	MM_menuChaosConfig.rowSelected = sdata->chaosMenu.effectsRow;
+	MM_menuChaosConfig.rowSelected = Chaos_RowForSetting(CHAOS_SETTING_EFFECTS);
 	Frame(BTN_CROSS, 0);
 	const int rows = Chaos_PageRowCount(&sdata->chaosMenu);
 	for (int effect = 0; effect < rows; effect++)
@@ -411,7 +413,7 @@ static void TestConfirmRequiresAnEffect(void)
 	Frame(BTN_CIRCLE, 0);
 	CTR_TEST_CHECK_EQ(s_returns, 0, "neither activation button can finish an empty Chaos selection");
 	CTR_TEST_CHECK_EQ(s_returns, 0, "a disabled Confirm keeps the creation settings open");
-	MM_menuChaosConfig.rowSelected = sdata->chaosMenu.effectsRow;
+	MM_menuChaosConfig.rowSelected = Chaos_RowForSetting(CHAOS_SETTING_EFFECTS);
 	Frame(BTN_CROSS, 0);
 	Frame(BTN_CROSS, 0);
 	CTR_TEST_CHECK_EQ(sdata->chaosSettings.enabledCount, 1, "one effect can be re-enabled without reopening setup");
@@ -460,7 +462,7 @@ static void TestResidentRestore(void)
 	// region. Leaving page/scroll/cache state file-static breaks this round trip.
 	MM_menuChaosConfig.rowSelected = 1;
 	Frame(BTN_CROSS, 0); // Pickup hides Interval.
-	MM_menuChaosConfig.rowSelected = sdata->chaosMenu.effectsRow;
+	MM_menuChaosConfig.rowSelected = Chaos_RowForSetting(CHAOS_SETTING_EFFECTS);
 	Frame(BTN_CROSS, 0); // Effects.
 	const int lastRow = Chaos_PageRowCount(&sdata->chaosMenu) - 1;
 	MM_menuChaosConfig.rowSelected = lastRow;
@@ -483,8 +485,8 @@ static void TestResidentRestore(void)
 	CTR_TEST_CHECK(!sdata->chaosSettings.effects[CHAOS_EFFECT_COUNT - 1], "the saved toggle survives without a stale value mirror");
 	CTR_TEST_CHECK(MM_menuChaosConfig.funcPtr == MM_MenuProc_ChaosConfig, "the resident menu retains its input callback");
 	Frame(BTN_TRIANGLE, 0);
-	CTR_TEST_CHECK_EQ(MM_menuChaosConfig.rowSelected, sdata->chaosMenu.effectsRow, "Back uses the saved Effects action position");
-	CTR_TEST_CHECK_EQ(s_drawnRows, 7, "Back resumes the saved multiplayer untimed layout");
+	CTR_TEST_CHECK_EQ(MM_menuChaosConfig.rowSelected, Chaos_RowForSetting(CHAOS_SETTING_EFFECTS), "Back uses the saved Effects action position");
+	CTR_TEST_CHECK_EQ(s_drawnRows, 8, "Back resumes the saved multiplayer untimed layout");
 	CTR_TEST_CHECK(!s_drewInterval && s_drewEffects && s_drewConfirm, "the restored row cache agrees with the restored trigger");
 	MM_menuChaosConfig.rowSelected = sdata->chaosMenu.numSettings - 1;
 	Frame(BTN_CROSS, 0);
@@ -572,7 +574,7 @@ static void TestReadOnlyPauseView(void)
 	CTR_TEST_CHECK(s_drawnTitle == LANG_GetString(LNG_EXPANDED_CHAOS_RULES), "pause uses the Chaos Rules title");
 	CTR_TEST_CHECK_EQ(s_drawnRows, 7, "the timed read-only page includes distribution, players and Effects");
 	CTR_TEST_CHECK(!s_drewConfirm && s_drewInterval && s_drewEffects, "the pause view has no creation Confirm action");
-	MM_menuChaosConfig.rowSelected = sdata->chaosMenu.effectsRow;
+	MM_menuChaosConfig.rowSelected = Chaos_RowForSetting(CHAOS_SETTING_EFFECTS);
 	Frame(BTN_CROSS, 0);
 	CTR_TEST_CHECK(s_drawnTitle == LANG_GetString(LNG_EXPANDED_ACTIVE_EFFECTS), "Active Effects draws immediately in the read-only view");
 	for (int effect = 0; effect < CHAOS_EFFECT_COUNT; effect++)
@@ -583,7 +585,7 @@ static void TestReadOnlyPauseView(void)
 	CTR_TEST_CHECK(sdata->chaosMenu.scroll[CHAOS_PAGE_EFFECTS].offset > 0, "the read-only effect list still scrolls to the last effect");
 	CTR_TEST_CHECK(memcmp(before, &sdata->chaosSettings, sizeof(before)) == 0, "confirm buttons and directions cannot change any saved parameter or flag");
 	Frame(BTN_TRIANGLE, 0);
-	CTR_TEST_CHECK_EQ(MM_menuChaosConfig.rowSelected, sdata->chaosMenu.effectsRow, "Effects Back returns to its Settings action");
+	CTR_TEST_CHECK_EQ(MM_menuChaosConfig.rowSelected, Chaos_RowForSetting(CHAOS_SETTING_EFFECTS), "Effects Back returns to its Settings action");
 	CTR_TEST_CHECK(sdata->ptrDesiredMenu == NULL, "Effects Back stays inside the viewer");
 	Frame(BTN_TRIANGLE, 0);
 	CTR_TEST_CHECK(sdata->ptrDesiredMenu == &pause, "Settings Back returns to the original pause menu");
@@ -593,7 +595,7 @@ static void TestReadOnlyPauseView(void)
 
 	// All players may inspect pause settings, matching the parent pause menu.
 	MM_ChaosConfig_OpenReadOnly(&pause);
-	MM_menuChaosConfig.rowSelected = sdata->chaosMenu.effectsRow;
+	MM_menuChaosConfig.rowSelected = Chaos_RowForSetting(CHAOS_SETTING_EFFECTS);
 	sdata->gGamepads->gamepad[0].buttonsTapped = 0;
 	sdata->AnyPlayerTap = BTN_CROSS;
 	MM_MenuProc_ChaosConfig(&MM_menuChaosConfig);
@@ -617,7 +619,7 @@ static void TestReadOnlyPauseView(void)
 	MM_ChaosConfig_OpenReadOnly(&pause);
 	Frame(0, 0);
 	CTR_TEST_CHECK_EQ(s_drawnRows, 6, "untimed triggers omit Interval in the multiplayer pause view too");
-	MM_menuChaosConfig.rowSelected = sdata->chaosMenu.effectsRow;
+	MM_menuChaosConfig.rowSelected = Chaos_RowForSetting(CHAOS_SETTING_EFFECTS);
 	Frame(BTN_CROSS, 0);
 	static struct sData snapshot;
 	memcpy(&snapshot, &sdata_static, sizeof(snapshot));
@@ -640,9 +642,9 @@ static void TestFilteredActiveEffects(void)
 	sdata->chaosSettings.enabledCount = 3;
 	struct RectMenu pause = {0};
 	MM_ChaosConfig_OpenReadOnly(&pause);
-	MM_menuChaosConfig.rowSelected = sdata->chaosMenu.effectsRow;
+	MM_menuChaosConfig.rowSelected = Chaos_RowForSetting(CHAOS_SETTING_EFFECTS);
 	Frame(0, 0);
-	CTR_TEST_CHECK(s_drawnLabels[sdata->chaosMenu.effectsRow] == LANG_GetString(LNG_EXPANDED_ACTIVE_EFFECTS), "the Rules action names the filtered page");
+	CTR_TEST_CHECK(s_drawnLabels[Chaos_RowForSetting(CHAOS_SETTING_EFFECTS)] == LANG_GetString(LNG_EXPANDED_ACTIVE_EFFECTS), "the Rules action names the filtered page");
 	Frame(BTN_CROSS, 0);
 	CTR_TEST_CHECK_EQ(s_drawnRows, 3, "disabled effects do not leave rows or gaps");
 	CTR_TEST_CHECK(s_drawnLabels[0] == LANG_GetString(LNG_EXPANDED_CHAOS_EFFECT_BASE + CHAOS_EFFECT_GROUNDED), "the first visible row maps past the disabled first effect");
@@ -657,7 +659,7 @@ static void TestFilteredActiveEffects(void)
 	memset(sdata->chaosSettings.effects, 0, sizeof(sdata->chaosSettings.effects));
 	sdata->chaosSettings.enabledCount = 0;
 	MM_ChaosConfig_OpenReadOnly(&pause);
-	MM_menuChaosConfig.rowSelected = sdata->chaosMenu.effectsRow;
+	MM_menuChaosConfig.rowSelected = Chaos_RowForSetting(CHAOS_SETTING_EFFECTS);
 	Frame(BTN_CROSS, 0);
 	CTR_TEST_CHECK(s_drawnTitle == LANG_GetString(LNG_EXPANDED_ACTIVE_EFFECTS), "an empty selection still opens Active Effects");
 	CTR_TEST_CHECK_EQ(s_drawnRows, 0, "an empty selection draws no effect rows");
@@ -665,7 +667,7 @@ static void TestFilteredActiveEffects(void)
 	Frame(BTN_DOWN | BTN_CROSS, 0);
 	CTR_TEST_CHECK_EQ(sdata->chaosSettings.enabledCount, 0, "navigation and confirm on an empty list cannot enable an effect");
 	Frame(BTN_TRIANGLE, 0);
-	CTR_TEST_CHECK_EQ(MM_menuChaosConfig.rowSelected, sdata->chaosMenu.effectsRow, "Back works from the empty list");
+	CTR_TEST_CHECK_EQ(MM_menuChaosConfig.rowSelected, Chaos_RowForSetting(CHAOS_SETTING_EFFECTS), "Back works from the empty list");
 }
 
 static void TestCompatibleEffectRows(void)
@@ -690,6 +692,7 @@ static void TestCompatibleEffectRows(void)
 				const bool bots = (adventure || modes[mode] == ARCADE_MODE) && (players <= 2 || extended);
 				const bool teleports = (modes[mode] & (BATTLE_MODE | CRYSTAL_CHALLENGE)) == 0;
 				int row = 0;
+				int permanentRow = 0;
 				ChaosEffectId lastEffect = CHAOS_EFFECT_NONE;
 				for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)
 				{
@@ -704,8 +707,13 @@ static void TestCompatibleEffectRows(void)
 						CTR_TEST_CHECK_EQ(Chaos_EffectForRow(row++), id,
 						                  "rows follow event type and the prospective grid in catalogue order, ignoring title-menu flags");
 						lastEffect = (ChaosEffectId)id;
+						if (ChaosEffect_CanStayOn(lastEffect))
+						{
+							CTR_TEST_CHECK_EQ(Chaos_AlwaysOnForRow(permanentRow++), id, "permanent choices respect the prospective race and bot grid");
+						}
 					}
 				}
+				CTR_TEST_CHECK_EQ(sdata->chaosMenu.numAlwaysOn, permanentRow, "no extra permanent choices are shown");
 				CTR_TEST_CHECK_EQ(Chaos_PageRowCount(&sdata->chaosMenu), row, "scrolling counts only compatible effects");
 				CTR_TEST_CHECK_EQ(Chaos_EffectForRow(row), CHAOS_EFFECT_NONE, "no effect exists past the filtered list");
 				MM_menuChaosConfig.rowSelected = row - 1;
@@ -740,6 +748,19 @@ static void TestCompatibleEffectRows(void)
 	}
 }
 
+static void SelectSetting(enum ChaosSetting setting)
+{
+	for (int row = 0; row < sdata->chaosMenu.numSettings; row++)
+	{
+		if (sdata->chaosMenu.visibleSettings[row] == setting)
+		{
+			MM_menuChaosConfig.rowSelected = row;
+			return;
+		}
+	}
+	CtrTest_Bail("the requested Chaos setting must be visible");
+}
+
 static void TestIncompatibleSelectionCannotConfirm(void)
 {
 	CTR_TEST_SECTION("hidden enabled effects cannot confirm a setup with no compatible selection");
@@ -753,8 +774,12 @@ static void TestIncompatibleSelectionCannotConfirm(void)
 	MM_menuChaosConfig.rowSelected = sdata->chaosMenu.numSettings - 1;
 	Frame(BTN_CROSS, 0);
 	CTR_TEST_CHECK(!Chaos_CanConfirm() && s_sessionFinishes == 0, "a bot-only selection cannot confirm Battle rules");
-	sdata->chaosSettings.effects[CHAOS_EFFECT_MIRROR_MIRROR] = true;
-	sdata->chaosSettings.enabledCount++;
+	SelectSetting(CHAOS_SETTING_EFFECTS);
+	Frame(BTN_CROSS, 0);
+	CTR_TEST_CHECK_EQ(Chaos_EffectForRow(0), CHAOS_EFFECT_MIRROR_MIRROR, "Mirror is available in Battle");
+	Frame(BTN_CROSS, 0);
+	Frame(BTN_TRIANGLE, 0);
+	SelectSetting(CHAOS_SETTING_CONFIRM);
 	Frame(BTN_CROSS, 0);
 	CTR_TEST_CHECK_EQ(s_sessionFinishes, 1, "a compatible selected effect enables Confirm");
 	struct RectMenu pause = {0};
@@ -791,17 +816,71 @@ static void TestSessionSetup(void)
 	CTR_TEST_CHECK_EQ(s_testLevel, -1, "the Adventure test shortcut is unavailable in session setup");
 }
 
-static void SelectSetting(enum ChaosSetting setting)
+static void TestHiddenPermanentChoices(void)
 {
-	for (int row = 0; row < sdata->chaosMenu.numSettings; row++)
+	const int modes[] = {BATTLE_MODE, ARCADE_MODE | CRYSTAL_CHALLENGE};
+	for (int i = 0; i < (int)len(modes); i++)
 	{
-		if (sdata->chaosMenu.visibleSettings[row] == setting)
-		{
-			MM_menuChaosConfig.rowSelected = row;
-			return;
-		}
+		EnterSetup();
+		s_tracker.gameMode1 = ARCADE_MODE | MAIN_MENU;
+		MM_ChaosConfig_OpenSession();
+		Chaos_SetAlwaysOn(CHAOS_EFFECT_DIRECTORS_CUT, true);
+		Chaos_SetAlwaysOn(CHAOS_EFFECT_MIRROR_MIRROR, true);
+		const struct ChaosSettings before = sdata->chaosSettings;
+		s_tracker.gameMode1 = modes[i];
+		struct RectMenu pause = {0};
+		MM_ChaosConfig_OpenReadOnly(&pause);
+		CTR_TEST_CHECK(!memcmp(&before, &sdata->chaosSettings, sizeof(before)), "pause preserves hidden choices");
+		s_tracker.gameMode1 |= ADVENTURE_MODE | MAIN_MENU;
+		MM_ChaosConfig_OnEnter();
+		CTR_TEST_CHECK(sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_DIRECTORS_CUT], "Adventure rules span multiple events");
+		s_tracker.gameMode1 = modes[i] | MAIN_MENU;
+		MM_ChaosConfig_OpenSession();
+		CTR_TEST_CHECK(!sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_DIRECTORS_CUT] &&
+		               !sdata->chaosSettings.blockedByAlwaysOn[CHAOS_EFFECT_CLASSIC_GTA], "hidden permanent camera no longer blocks Classic GTA");
+		CTR_TEST_CHECK(sdata->chaosMenu.selectedAlwaysOn == 1 && sdata->chaosSettings.blockedByAlwaysOn[CHAOS_EFFECT_TOTALLY_SOBER],
+		               "visible permanent rules still apply");
+		CTR_TEST_CHECK(!memcmp(before.effects, sdata->chaosSettings.effects, sizeof(before.effects)), "timed preferences survive mode changes");
 	}
-	CtrTest_Bail("the requested Chaos setting must be visible");
+}
+
+static void TestAlwaysOnSetup(void)
+{
+	CTR_TEST_SECTION("the None trigger hides rows without losing the cursor");
+	EnterSetup();
+	s_tracker.gameMode1 = ARCADE_MODE | MAIN_MENU;
+	MM_ChaosConfig_OpenSession();
+	sdata->chaosSettings.trigger = CHAOS_TRIGGER_RANDOM;
+	SelectSetting(CHAOS_SETTING_TRIGGER);
+	Frame(BTN_LEFT, 0);
+	CTR_TEST_CHECK(sdata->chaosSettings.trigger == CHAOS_TRIGGER_NONE &&
+	               sdata->chaosMenu.visibleSettings[MM_menuChaosConfig.rowSelected] == CHAOS_SETTING_TRIGGER, "the cursor stays on Trigger");
+	CTR_TEST_CHECK(!Chaos_CanConfirm(), "None with nothing on cannot start");
+	Chaos_SetAlwaysOn(CHAOS_EFFECT_MIRROR_MIRROR, true);
+	CTR_TEST_CHECK(Chaos_CanConfirm(), "one effect that stays on is enough");
+	Frame(BTN_RIGHT, 0);
+	SelectSetting(CHAOS_SETTING_EFFECTS);
+	Frame(BTN_CROSS, 0);
+	CTR_TEST_CHECK(sdata->chaosSettings.blockedByAlwaysOn[CHAOS_EFFECT_MIRROR_MIRROR] &&
+	               sdata->chaosSettings.blockedByAlwaysOn[CHAOS_EFFECT_TOTALLY_SOBER], "both duplicate and replacement are blocked");
+	CTR_TEST_CHECK_EQ(Chaos_EffectForRow(0), CHAOS_EFFECT_MIRROR_MIRROR, "blocked rows stay visible");
+	Frame(BTN_CROSS, 0);
+	CTR_TEST_CHECK(sdata->chaosSettings.effects[CHAOS_EFFECT_MIRROR_MIRROR], "blocked input preserves the original toggle");
+	Chaos_SetAlwaysOn(CHAOS_EFFECT_MIRROR_MIRROR, false);
+	Frame(BTN_CROSS, 0);
+	CTR_TEST_CHECK(!sdata->chaosSettings.effects[CHAOS_EFFECT_MIRROR_MIRROR] &&
+	               !sdata->chaosSettings.blockedByAlwaysOn[CHAOS_EFFECT_TOTALLY_SOBER], "removing the rule restores both choices");
+
+	Chaos_SetAlwaysOn(CHAOS_EFFECT_MIRROR_MIRROR, true);
+	Chaos_SetAlwaysOn(CHAOS_EFFECT_FAIR_MODE, true);
+	CTR_TEST_CHECK(sdata->chaosSettings.blockedByAlwaysOn[CHAOS_EFFECT_USE_THIS] &&
+	               sdata->chaosSettings.blockedByAlwaysOn[CHAOS_EFFECT_TOTALLY_SOBER], "one-way and mutual conflicts accumulate");
+	struct RectMenu pause = {0};
+	MM_ChaosConfig_OpenReadOnly(&pause);
+	for (int row = 0; row < sdata->chaosMenu.numEffects; row++)
+	{
+		CTR_TEST_CHECK(!sdata->chaosSettings.blockedByAlwaysOn[Chaos_EffectForRow(row)], "pause lists only compatible timed effects");
+	}
 }
 
 static void TestPersonalDistributionSetup(void)
@@ -855,11 +934,19 @@ static void TestPersonalDistributionSetup(void)
 			CTR_TEST_CHECK(memcmp(shared.effects, sdata->chaosSettings.effects, sizeof(shared.effects)) == 0, "changing distribution preserves hidden and visible effect preferences");
 			SelectSetting(CHAOS_SETTING_TRIGGER);
 			Frame(BTN_CROSS, 0);
-			CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, CHAOS_TRIGGER_RANDOM, "Cross wraps past unavailable personal External");
+			CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, CHAOS_TRIGGER_NONE, "Cross steps past unavailable personal External");
 			HoldStep(BTN_LEFT);
-			CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, CHAOS_TRIGGER_RANDOM, "directions preserve the existing confirm-only choice controls");
+			CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, CHAOS_TRIGGER_NONE, "holding Left does not repeat a choice");
 			HoldStep(BTN_RIGHT);
-			CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, CHAOS_TRIGGER_RANDOM, "Right cannot select unavailable personal External either");
+			CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, CHAOS_TRIGGER_NONE, "holding Right does not repeat a choice");
+			Frame(BTN_LEFT, 0);
+			CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, CHAOS_TRIGGER_INTERVAL, "Left skips personal External");
+			Frame(BTN_RIGHT, 0);
+			CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, CHAOS_TRIGGER_NONE, "Right skips personal External");
+			Frame(BTN_RIGHT, 0);
+			CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, CHAOS_TRIGGER_RANDOM, "Right wraps to the first trigger");
+			Frame(BTN_LEFT, 0);
+			CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, CHAOS_TRIGGER_NONE, "Left wraps to the last trigger");
 			sdata->chaosSettings.trigger = CHAOS_TRIGGER_EXTERNAL;
 			SelectSetting(CHAOS_SETTING_CONFIRM);
 			Frame(BTN_CROSS, 0);
@@ -886,7 +973,7 @@ static void TestPersonalDistributionSetup(void)
 	sdata->chaosSettings.distribution = CHAOS_DISTRIBUTION_PER_PLAYER;
 	s_tracker.numPlyrNextGame = 1;
 	MM_ChaosConfig_OnEnter();
-	CTR_TEST_CHECK_EQ(sdata->chaosMenu.numSettings, 6, "solo Adventure creation omits the multiplayer rows");
+	CTR_TEST_CHECK_EQ(sdata->chaosMenu.numSettings, 7, "solo Adventure creation omits the multiplayer rows");
 	CTR_TEST_CHECK(!Chaos_SettingsArePersonal(), "solo Adventure setup returns to shared distribution");
 	sdata->chaosSettings.trigger = CHAOS_TRIGGER_EXTERNAL;
 	CTR_TEST_CHECK(Chaos_CanConfirm(), "solo Adventure External remains valid after the distribution reset");
@@ -963,7 +1050,7 @@ static void TestAdventureHubRules(void)
 				MM_menuChaosConfig.rowSelected = 1;
 				Frame(BTN_CROSS, BTN_LEFT);
 				Frame(BTN_TRIANGLE, 0);
-				CTR_TEST_CHECK_EQ(MM_menuChaosConfig.rowSelected, sdata->chaosMenu.playersRow, "Back returns from the hub player list to its action row");
+				CTR_TEST_CHECK_EQ(MM_menuChaosConfig.rowSelected, Chaos_RowForSetting(CHAOS_SETTING_PLAYERS), "Back returns from the hub player list to its action row");
 			}
 			else
 			{
@@ -1058,7 +1145,7 @@ static void TestPlayerSelection(void)
 				}
 				CTR_TEST_CHECK(memcmp(&rules, &sdata->chaosSettings, sizeof(rules)) == 0, "pause cannot change participant toggles or other rules");
 				Frame(BTN_TRIANGLE, 0);
-				CTR_TEST_CHECK_EQ(MM_menuChaosConfig.rowSelected, sdata->chaosMenu.playersRow, "pause Back returns to Players instead of leaving the rules");
+				CTR_TEST_CHECK_EQ(MM_menuChaosConfig.rowSelected, Chaos_RowForSetting(CHAOS_SETTING_PLAYERS), "pause Back returns to Players instead of leaving the rules");
 			}
 		}
 	}
@@ -1081,7 +1168,7 @@ static void TestChaosRaceShortcut(void)
 	g_config.developerHacksEnabled = true;
 	Frame(BTN_START, 0);
 	CTR_TEST_CHECK_EQ(s_testLevel, -1, "Start on a settings row does not launch a race");
-	MM_menuChaosConfig.rowSelected = sdata->chaosMenu.effectsRow;
+	MM_menuChaosConfig.rowSelected = Chaos_RowForSetting(CHAOS_SETTING_EFFECTS);
 	Frame(BTN_CROSS, 0);
 	MM_menuChaosConfig.rowSelected = CHAOS_EFFECT_FLY_ME_TO_THE_MOON;
 	Frame(BTN_START, 0);
@@ -1358,6 +1445,8 @@ int main(void)
 	TestFilteredActiveEffects();
 	TestChaosRaceShortcut();
 	TestSessionSetup();
+	TestAlwaysOnSetup();
+	TestHiddenPermanentChoices();
 	TestPersonalDistributionSetup();
 	TestAdventureDistributionSetup();
 	TestAdventureHubRules();

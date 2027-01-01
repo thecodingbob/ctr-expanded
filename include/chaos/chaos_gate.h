@@ -48,4 +48,12 @@ static inline bool ChaosGate_IsRaceEligible(int gameMode1, int threadsIndex, int
 	return lightsGone;
 }
 
+// The Adventure hub, where only the Always On effects run.
+static inline bool ChaosGate_IsHubEligible(int gameMode1, int threadsIndex)
+{
+	const int blocked = CHAOS_GATE_NON_RACE_MODES & ~ADVENTURE_ARENA;
+	const int hub = ADVENTURE_MODE | ADVENTURE_ARENA;
+	return threadsIndex == OVERLAY_INDEX_ADV_HUB && (gameMode1 & hub) == hub && (gameMode1 & blocked) == 0;
+}
+
 #endif

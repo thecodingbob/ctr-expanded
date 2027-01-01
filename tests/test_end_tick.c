@@ -23,6 +23,24 @@ static void Record(const char *event)
 	strcat(events, event);
 }
 
+void LOAD_OvrThreads(u32 overlayIndex)
+{
+	CTR_TEST_CHECK_EQ(overlayIndex, OVERLAY_INDEX_ADV_HUB, "the podium hands control to the hub overlay");
+	game.overlayIndex_Threads = overlayIndex;
+	Record("overlay ");
+}
+b32 LOAD_IsOpen_AdvHub(void) { return game.overlayIndex_Threads == OVERLAY_INDEX_ADV_HUB; }
+void INSTANCE_LevDelayedLInBs(struct InstDef *instances, s32 count)
+{
+	CTR_TEST_CHECK(instances == level.ptrInstDefs && count == (s32)level.numInstances, "restore the current hub instances");
+	Record("instances ");
+}
+void Chaos_BeginHub(const struct GameTracker *tracker)
+{
+	CTR_TEST_CHECK(tracker == &game && !(tracker->gameMode2 & NO_LEV_INSTANCE), "instances are enabled before hub systems start");
+	Record("hub ");
+}
+
 void Platform_BeginFrame(void)
 {
 	CTR_TEST_CHECK_EQ(game.vSync_between_drawSync, 0, "the VBlank counter is reset before frame setup");
@@ -140,6 +158,20 @@ int main(void)
 	sdata->boolDraw3D_AdvMask = 1;
 	CheckTick(ADVENTURE_ARENA, START "bots ui autosave card " FINISH "hint ");
 	sdata->boolDraw3D_AdvMask = 0;
+
+	CTR_TEST_SECTION("the podium returns to a playable hub once before scene construction");
+	game.overlayIndex_Threads = OVERLAY_INDEX_PODIUMS;
+	game.overlayTransition = 3;
+	game.gameMode2 |= NO_LEV_INSTANCE;
+	CheckTick(ADVENTURE_ARENA, START "bots ui autosave card " FINISH);
+	CTR_TEST_CHECK_EQ(game.overlayTransition, 3, "the boss scene still owns the camera");
+	game.hudFlags = HUD_FLAG_RACE_HUD;
+	CheckTick(ADVENTURE_ARENA, START "bots ui autosave card " FINISH);
+	CTR_TEST_CHECK_EQ(game.overlayTransition, 2, "the first tick preserves the boss exit delay");
+	CheckTick(ADVENTURE_ARENA, "overlay instances hub " START "bots ui autosave card " FINISH);
+	CTR_TEST_CHECK(game.overlayTransition == 0 && game.pushBuffer_UI.fadeFromBlack_desiredResult == 0x1000 &&
+	               game.pushBuffer_UI.fade_step == 0x2aa, "the transition finishes with the hub fade");
+	CheckTick(ADVENTURE_ARENA, START "bots ui autosave card " FINISH);
 
 	CTR_TEST_SECTION("the winning player is processed first");
 	pads.anyoneTapped = BTN_R3;

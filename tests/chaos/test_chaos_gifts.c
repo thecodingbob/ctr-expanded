@@ -42,7 +42,7 @@ static void TestInstantGifts(void)
 	CTR_TEST_CHECK_EQ(s_juicedSounds, chimesBefore + 1, "reaching ten through normal crediting plays the juiced-up chime once");
 	CTR_TEST_CHECK_EQ(s_defaultDrivers[1].numWumpas, 2, "finished humans receive no gift");
 	CTR_TEST_CHECK_EQ(bot.numWumpas, 3, "bots receive no human gift");
-	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numActive, CHAOS_MAX_ACTIVATIONS, "instant rewards consume no timed slot");
+	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numTimed, CHAOS_MAX_ACTIVATIONS, "instant rewards consume no timed slot");
 	CTR_TEST_CHECK(!Chaos_IsActive(CHAOS_EFFECT_JUICED_UP), "an instant reward is never an ongoing modifier");
 	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.players[0].numInstantNotices, 1, "the reward has its own notice");
 	static struct DB buffer;

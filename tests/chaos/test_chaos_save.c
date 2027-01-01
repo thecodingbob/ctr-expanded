@@ -210,7 +210,7 @@ static void TestEmptyAndUnsupportedEntries(void)
 	CTR_TEST_CHECK(!ChaosSave_IsArmed(&saved) && !live.armed, "a zeroed retail extension is Regular");
 	CTR_TEST_CHECK_EQ(live.enabledCount, 0, "a zeroed extension cannot enable any effects");
 	memset(&saved, 0xff, sizeof(saved));
-	saved.format = 0x0443;
+	saved.format = 0x0543;
 	ChaosSave_Decode(&saved, &live);
 	CTR_TEST_CHECK(!ChaosSave_IsArmed(&saved) && !live.armed, "an unsupported format cannot arm a file");
 	CTR_TEST_CHECK_EQ(live.durationSeconds, 0, "an unsupported format discards its duration");
@@ -261,8 +261,84 @@ static void TestSlotIsolation(void)
 	}
 }
 
+static void TestAlwaysOnEncoding(void)
+{
+	CTR_TEST_SECTION("Always On and the None trigger are saved as V4");
+	const u8 bytes[24] = {
+		35, 65, 15, 0x15, 4, 1, 1, 0,
+		0, 0, 0, 0, 0, 0, 1, 0x80,
+		0, 0, 0, 0, 0, 1, 0x43, 4,
+	};
+	struct ChaosSettingsSaved saved;
+	memcpy(&saved, bytes, sizeof(saved));
+	struct ChaosSettings live;
+	memset(&live, 0xff, sizeof(live));
+	ChaosSave_Decode(&saved, &live);
+	CTR_TEST_CHECK(live.armed && live.trigger == CHAOS_TRIGGER_NONE && live.cooldownSeconds == 15 &&
+	               live.durationSeconds == 35 && live.triggerIntervalSeconds == 65 && live.enabledCount == 1, "V4 restores the compact timers");
+	CTR_TEST_CHECK(live.distribution == CHAOS_DISTRIBUTION_PER_PLAYER && live.disabledPlayers[0] && !live.disabledPlayers[1] &&
+	               live.disabledPlayers[2] && !live.disabledPlayers[3], "the excluded players come from one byte");
+	for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)
+	{
+		const bool expected = id == CHAOS_EFFECT_MIRROR_MIRROR || id == CHAOS_EFFECT_BIG_KART_ENERGY || id == CHAOS_EFFECT_DIRECTORS_CUT;
+		CTR_TEST_CHECK(live.alwaysOn[id] == expected, "Always On bits use catalogue IDs");
+	}
+	memset(&saved, 0xff, sizeof(saved));
+	ChaosSave_Encode(&live, &saved);
+	CTR_TEST_CHECK(live.blockedByAlwaysOn[CHAOS_EFFECT_DIRECTORS_CUT] &&
+	               live.blockedByAlwaysOn[CHAOS_EFFECT_CLASSIC_GTA], "loading restores permanent and incompatible exclusions");
+	CTR_TEST_CHECK(memcmp(&saved, bytes, sizeof(saved)) == 0, "V4 round-trips the exact 24-byte wire fixture");
+
+	memset(live.alwaysOn, 0, sizeof(live.alwaysOn));
+	ChaosSave_Encode(&live, &saved);
+	CTR_TEST_CHECK_EQ(saved.format, CHAOS_SAVE_FORMAT_V4, "the None trigger alone needs V4");
+	live.trigger = CHAOS_TRIGGER_INTERVAL;
+	ChaosSave_Encode(&live, &saved);
+	CTR_TEST_CHECK_EQ(saved.format, CHAOS_SAVE_FORMAT_V3, "other files stay readable by older builds");
+	saved.trigger = CHAOS_TRIGGER_NONE;
+	memset(live.alwaysOn, 1, sizeof(live.alwaysOn));
+	ChaosSave_Decode(&saved, &live);
+	CTR_TEST_CHECK_EQ(live.trigger, CHAOS_TRIGGER_RANDOM, "V3 has no None trigger");
+	CTR_TEST_CHECK(!ChaosSave_UsesAlwaysOn(&live), "loading a V3 file leaves nothing always on");
+
+	int allowed = 0;
+	for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)
+	{
+		const ChaosEffectId effect = (ChaosEffectId)id;
+		const bool expected = !ChaosEffect_IsInstant(effect) && effect != CHAOS_EFFECT_ZA_WARUDO &&
+		                      effect != CHAOS_EFFECT_GHOSTING && effect != CHAOS_EFFECT_EARLY_VERDICT;
+		allowed += expected;
+		live = (struct ChaosSettings){.armed = true, .trigger = CHAOS_TRIGGER_NONE};
+		live.alwaysOn[id] = true;
+		live.effects[CHAOS_EFFECT_DIRECTORS_CUT] = true;
+		ChaosSave_Encode(&live, &saved);
+		ChaosSave_Decode(&saved, &live);
+		CTR_TEST_CHECK(live.alwaysOn[id] == expected && live.effects[CHAOS_EFFECT_DIRECTORS_CUT] && live.enabledCount == 1,
+		               "timed preferences survive independently of every permanent selection");
+	}
+	CTR_TEST_CHECK_EQ(allowed, 35, "the current catalogue has 35 permanent choices");
+	memset(saved.v4.alwaysOnBits, 0xff, sizeof(saved.v4.alwaysOnBits));
+	ChaosSave_Decode(&saved, &live);
+	CTR_TEST_CHECK(live.alwaysOn[CHAOS_EFFECT_SMALL_KART_ENERGY] && !live.alwaysOn[CHAOS_EFFECT_BIG_KART_ENERGY],
+	               "the later catalogue entry wins a conflicting pair");
+	for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)
+	{
+		if (!live.alwaysOn[id])
+		{
+			continue;
+		}
+		CTR_TEST_CHECK(ChaosEffect_CanStayOn((ChaosEffectId)id), "ignore invalid permanent bits on load");
+		for (int other = 0; other < CHAOS_EFFECT_COUNT; other++)
+		{
+			CTR_TEST_CHECK(!live.alwaysOn[other] || !ChaosEffect_Replaces((ChaosEffectId)id, (ChaosEffectId)other),
+			               "a damaged slot cannot enable incompatible permanent effects");
+		}
+	}
+}
+
 int main(void)
 {
+	TestAlwaysOnEncoding();
 	TestAdventureDifficultyEncoding();
 	TestBitsetWireFormat();
 	TestPlayerOptionsEncoding();

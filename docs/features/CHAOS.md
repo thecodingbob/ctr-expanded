@@ -1,11 +1,11 @@
 # Chaos mode
 
-Chaos adds temporary gameplay effects to Adventure, Arcade, VS and Battle:
+Chaos adds timed and Always On effects to Adventure, Arcade, VS and Battle:
 reversed steering, giant karts, explosive crates and more. You choose which
 effects can appear and what triggers them.
 
 It works in solo Adventure and [2P co-op Adventure](2P_ADVENTURE.md).
-The hub is unaffected; Chaos runs in Adventure events,
+Adventure hubs support Always On effects. Triggers run in Adventure events,
 including trophy, boss, CTR, relic, crystal and gem-cup challenges.
 
 ## Arcade, VS and Battle
@@ -69,12 +69,13 @@ a Chaos slot reads **Chaos**.
 | --- | --- |
 | **Duration** | How long timed effects last: 5–60 seconds, in 5-second steps. Default: 10 seconds. Instant effects apply once. |
 | **Trigger** | What causes the next activation; see below. Default: Random. |
-| **Interval** | Gap used by Random, Interval and External: 5–120 seconds, in 5-second steps. Default: 10 seconds. Hidden for Pickup. |
+| **Interval** | Gap used by Random, Interval and External: 5–120 seconds, in 5-second steps. Default: 10 seconds. Hidden for Pickup and None. |
 | **Effect Cooldown** | How long an effect stays unavailable after it ends: 0–120 seconds, in 5-second steps. Default: 40 seconds. 0 turns it off. |
 | **Distribution** | Shared or Per player; shown with multiple human players. |
 | **Players** | Choose which human players receive Chaos effects; shown with multiple human players. |
 | **Effects** | Open the list and turn individual effects ON or OFF. All are selected initially. |
-| **Confirm** | Accept these rules. At least one compatible effect and one player must be selected. |
+| **Always On Effects** | Choose effects that stay on for the whole race, and in the Adventure hubs; see below. Default: None. |
+| **Confirm** | Accept these rules. At least one player must be selected, and at least one compatible effect in Effects or Always On Effects. |
 
 ![Chaos setup with Duration, Trigger, Interval, Effects and Confirm](images/chaos-setup.jpg)
 
@@ -85,7 +86,7 @@ effect list to setup. These refer to the game's mapped controller buttons.
 ![Chaos effect selection with individual ON and OFF toggles](images/chaos-effect-selection.jpg)
 
 **Adventure rules are fixed once the file is created.** To play with another trigger,
-duration, interval, distribution or player/effect selection, create another Adventure file.
+duration, interval, distribution, always on effects or player/effect selection, create another Adventure file.
 
 ## Triggers
 
@@ -121,6 +122,34 @@ Requests wait through pauses and Za Warudo's time stop, and can carry over to th
 next race, which starts a new interval from GO. The selected effect uses your chosen
 Duration and must be enabled in the current rules. Setup and a manual submission example are in the
 [external provider guide](CHAOS_EXTERNAL_PROVIDER.md).
+
+### None
+
+Nothing starts during the race, so only the **Always On Effects** are active. Duration, Interval, Effect Cooldown and Effects are hidden.
+
+## Always On Effects
+
+Always On effects start during the countdown.
+Always On effects work with any trigger and leave all four timed slots free. Pause and choose
+**Chaos Rules** to see them.
+
+Instant effects, **Za Warudo**, **Early Verdict** and **Ghosting** are unavailable here. 
+The menu also hides effects that do not fit the event. Duration limits apply only to timed activations.
+- Turning one on turns off any other that cannot run with it, such as Fly Me to the Moon and
+  Heavy Metal.
+- In the hubs, Classic GTA and Tilt Panic give way to the save camera, and Hydraulics
+  only hops while the kart is moving.
+- During the race, a trigger skips an effect that is already always on and any effect that would
+  replace one.
+- Always On Tilt Panic sets the opening song. Shuffle Happens can replace it, and Early
+  Verdict temporarily interrupts whichever song is playing. Neither stops the sway.
+- Every included player gets the selected driving rules, even with Per player distribution.
+  Bot effects and shared effects such as Silent Movie apply once across the event.
+- Adventure hubs keep permanent effects running. Triggers and bot effects only run in races.
+  Director's Cut, Anxious Mask and Bottomless Bag are disabled in hubs.
+- An Adventure file stores your choices across events. Opening Arcade, VS or Battle setup
+  turns off Always On effects that the new event hides. Your timed effect preferences stay
+  intact until the game closes or you create or load an Adventure file.
 
 ## Effects
 

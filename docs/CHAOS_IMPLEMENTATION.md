@@ -200,9 +200,24 @@ tail of the V1 bitset to player options:
 V3 (`format = 0x0343`) shortens the bitset to 10 bytes (80 effect IDs) and stores
 `u8 cooldownSeconds` at `0x10`; the player options keep their V2 offsets.
 
-The writer always uses V3; V1 and V2 are only read, and an older entry becomes V3
-when its slot is next saved. V1 decodes as Shared with all players enabled, ignoring
-its unused tail. V1 and V2 decode with the default 40-second cooldown. Older builds do not recognize V3 Chaos rules. No version changes the retail
+V4 (`format = 0x0443`) stores the menu timers in seconds and uses the same catalogue
+IDs for both sets of effects.
+
+| Offset | V4 contents |
+|--------|-------------|
+| `0x00` | Three bytes for duration, trigger interval and cooldown |
+| `0x03` | Bits 0–3 exclude players 1–4, bit 4 selects Per player |
+| `0x04` | Trigger and armed flag, one byte each |
+| `0x06` | Eight bytes of timed effect preferences |
+| `0x0e` | Eight bytes of Always On selections |
+| `0x16` | Two-byte format marker |
+
+Both sets have room for 64 IDs. The None trigger is valid in V4 alone.
+
+The writer uses V4 when an effect is always on or the trigger is None, and V3 otherwise, so
+other files stay readable by older builds. V1 and V2 are only read, and an older entry is
+upgraded when its slot is next saved. V1 decodes as Shared with all players enabled, ignoring
+its unused tail. V1 and V2 decode with the default 40-second cooldown. Builds without V3 or V4 support load such a file as Regular. No version changes the retail
 profile, other extension fields or slot offsets.
 
 Effect ID `n` maps to bit `n % 8` of byte `n / 8`, least-significant bit first.
@@ -225,7 +240,7 @@ eight; further clouds then have no rain drops.
 
 `armed` distinguishes Chaos from Regular even with an empty selection. Missing
 or unsupported format tags decode to unarmed, empty settings. Normal save/load
-preserves the selected slot's settings; deleting a slot zeroes them. V1 to V3 are
+preserves the selected slot's settings; deleting a slot zeroes them. V1 to V4 are
 supported. Field/trigger encoding changes or growth beyond V3's 80 effects require a
 new format and migration; `namespace_Memcard.h` assertions pin the layout.
 
@@ -308,7 +323,7 @@ docked lists retain their existing layout. Asset-free presentation tests record
 draw submissions, not pixels; in-game visual validation is still required.
 
 `Chaos_BeginRace` runs after vehicle teleport in `MainGameStart_Initialize`.
-`Chaos_Update` runs before gameplay threads, only after GO in eligible Adventure,
+`Chaos_Update` runs before gameplay threads, including the countdown in eligible Adventure,
 Arcade, VS and Battle events, with no active menu, debug menu or pending load.
 Time Trial and demos are excluded. Pause freezes timers. Per-human runtime and
 HUD reservation arrays support four players; bot-only effects require a bot grid.
@@ -321,9 +336,14 @@ Use that RNG for scheduling and
 selection rather than retail RNG. Unbreakable's retail weapon interactions can
 still consume retail RNG; do not conceal this by restoring it.
 
-Timed activations are ordered per pool, with at most four unique IDs. Reactivation removes the
-old entry and appends a fresh one, resetting duration, phase, notice and one-off
-behavior. Conflicts use last-activation-wins, as listed in the
+Each `ChaosPlayerRuntime` stores activations in `effects[effectId]`. The `active` field
+answers membership queries directly. Human effects use the driver's pool or the shared
+pool. Bot and world effects can originate in any participating pool.
+
+`numTimed` limits each pool to four simultaneous timers. `tickingIds` preserves activation
+order for timers and permanent clocks. Expiry removes only the ID from that list and
+clears the indexed record. A running timer cannot be refreshed. Conflicts between
+timed effects use last-activation-wins, as listed in the
 [player guide](features/CHAOS.md#effects). Symmetric conflicts are represented once
 as pairs; instant effects' one-way replacements remain explicit.
 A fifth unrelated timed effect is
@@ -331,7 +351,7 @@ rejected; replacement remains possible at capacity. Expiry precedes scheduling,
 so new entries receive their full duration.
 
 Instant effects execute once and use a separate four-entry announcement queue,
-without entering `active` or consuming timed capacity. Repeats execute again and
+without entering `tickingIds` or consuming timed capacity. Repeats execute again and
 refresh their notice; overflow drops the oldest notice. Zero duration is invalid
 for both kinds. Selection draws from enabled effects allowed in the current
 event with `chaosRng`. Bots-only effects are excluded from relic, crystal,
@@ -369,10 +389,32 @@ provider file I/O; external request timing is not recorded.
 Published commands are enabled, ready effects applicable to the current eligible race;
 hubs publish an empty list. Requests are checked again at execution time.
 
+## Always On
+
+`ChaosSettings.alwaysOn` holds the choice. Adventure slots store it in V4.
+`Chaos_BeginRace` calls `Chaos_StartAlwaysOn` before the countdown. It checks the selected
+non-instant effects without `disallowAlwaysOn` against the event and `Chaos_CanStartEffect`, sets
+`alwaysOn` on each admitted activation and applies one-off changes such as kart size.
+`Chaos_RulesApply` includes the countdown. `Chaos_IsRunning` gates timed activations,
+triggers and cooldowns until GO. Permanent effects use no timed slots, HUD notices or cooldowns.
+Only a permanent effect whose definition sets `needsElapsedTime` enters `tickingIds`.
+Its `elapsedMS` advances without an expiry countdown. Human effects follow distribution
+and player exclusions. Bot and global effects have a single record in pool zero.
+For timed effects, `Chaos_IsEffectReady` also checks
+`ChaosSettings.blockedByAlwaysOn` for duplicates and replacements.
+`CHAOS_TRIGGER_NONE` starts nothing.
+
+`Chaos_BeginHub` starts permanent effects on direct hub entry or when overlay 232 takes
+over after the podium. It sets `hubInitialized` and leaves `Chaos_IsRunning` false, keeping
+triggers, cooldowns, the HUD list and external requests race-only. The hub skips bot effects
+and entries marked `disallowInHub`. Permanent clocks run while `Chaos_RulesApply` gates
+per-driver effects in both modes. Swapping hubs keeps the runtime because the karts survive
+the swap.
+
 ## Effect integration
 
-Effects target unfinished humans or bots according to their catalogue scope;
-hubs are excluded. Apply local modifiers in
+Effects target unfinished humans or bots according to their catalogue scope.
+Apply local modifiers in
 activation order without overwriting shared input or snapshotting another
 effect's modified constants. Persistent ownership/baselines, if introduced, must
 be captured and released before driver destruction; overlay changes alone do not
@@ -755,7 +797,10 @@ and stacks apply unchanged. As a real press would, it first detonates a bomb in
 flight or launches a held shield.
 
 Tilt Panic (ID 52, `tilt-panic`) is handled by `RB_ChaosTiltPanic.c`. One signed amount, a sine
-sway faded in and out, drives both halves. The push is added to the velocity
+sway that fades in and only fades out for timed activations, drives both halves.
+The camera rolls during the countdown. `Chaos_IsOnGrid` suppresses the lateral push and
+Hydraulics hops until GO. The hub save camera suspends both halves of Tilt Panic.
+The push is added to the velocity
 only around the `DRIVER_FUNC_COLL_MOVED` stage, on ground and in air, and what
 collision left of it is removed, because the next frame derives speed from
 velocity. `Chaos_ApplyCameraRules` adds the camera roll after the retail update,

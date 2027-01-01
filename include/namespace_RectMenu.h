@@ -232,6 +232,7 @@ enum ChaosSetting
 	CHAOS_SETTING_DISTRIBUTION,
 	CHAOS_SETTING_PLAYERS,
 	CHAOS_SETTING_EFFECTS,
+	CHAOS_SETTING_ALWAYS_ON,
 	CHAOS_SETTING_CONFIRM,
 	CHAOS_SETTING_COUNT,
 };
@@ -241,6 +242,7 @@ enum ChaosPage
 	CHAOS_PAGE_SETTINGS,
 	CHAOS_PAGE_EFFECTS,
 	CHAOS_PAGE_PLAYERS,
+	CHAOS_PAGE_ALWAYS_ON,
 	CHAOS_PAGE_COUNT,
 };
 
@@ -265,11 +267,15 @@ struct ChaosMenuState
 	struct FullScreenMenu_Scroll scroll[CHAOS_PAGE_COUNT];
 	enum ChaosSetting visibleSettings[CHAOS_SETTING_COUNT];
 	int numSettings;
-	int effectsRow;
-	int playersRow;
+	s16 returnRow;
 	// The effects the Effects page lists, in order; built once on entry.
 	ChaosEffectId visibleEffects[CHAOS_EFFECT_COUNT];
+	int selectedAlwaysOn;
+	int selectedEffects;
 	int numEffects;
+	// The same for the effects that can stay on for the whole race.
+	ChaosEffectId visibleAlwaysOn[CHAOS_EFFECT_COUNT];
+	int numAlwaysOn;
 };
 
 enum

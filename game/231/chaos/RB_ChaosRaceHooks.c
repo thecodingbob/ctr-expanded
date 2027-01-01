@@ -22,6 +22,7 @@ enum
 	CHAOS_SUPER_SPEED_MULTIPLIER = 2,
 	CHAOS_SMALL_SPEED_PERCENT = 70,
 	CHAOS_GIANT_SPEED_PERCENT = 130,
+	CHAOS_PARKED_SPEED = 0x100,
 };
 
 static int Chaos_LowGravity(int gravity)
@@ -341,53 +342,45 @@ void Chaos_OnTurboPadContact(struct Driver *driver, bool touching)
 	}
 }
 
-static u32 Chaos_ApplyPlayerDriver(int player, struct Driver *driver, u32 actions)
+// The hub's save screen only opens for a kart that stands still, so it must not hop there.
+static bool Chaos_IsParkedInHub(const struct Driver *driver)
 {
-	const struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
-	for (int i = 0; i < pool->numActive; i++)
-	{
-		const ChaosEffectId effect = pool->active[i].effect;
-		if (!Chaos_ActivationTargetsDriver(effect, player, driver))
-		{
-			continue;
-		}
-		if (effect == CHAOS_EFFECT_GROUNDED)
-		{
-			actions = Chaos_PreventHopping(driver, actions);
-		}
-		else if (effect == CHAOS_EFFECT_HYDRAULICS)
-		{
-			if ((driver->kartState == KS_NORMAL || driver->kartState == KS_DRIFTING || driver->kartState == KS_ANTIVSHIFT) &&
-			    driver->rainCloudEffect != RAIN_CLOUD_EFFECT_JUMP_LOCKOUT)
-			{
-				Chaos_RequestHop(driver);
-			}
-		}
-		else if (effect == CHAOS_EFFECT_BOTTOMLESS_BAG && driver->heldItemID == HELD_ITEM_NONE)
-		{
-			VehPhysProc_StartItemRoulette(driver);
-		}
-		else if (effect == CHAOS_EFFECT_HOLE_IN_THE_TANK)
-		{
-			Chaos_ClearReserves(driver);
-		}
-		else if (effect == CHAOS_EFFECT_WUMPA_TAX && !Chaos_IsTimeStopped())
-		{
-			Chaos_TickWumpaDrain(pool->active[i].elapsedMS, driver);
-		}
-	}
-	return actions;
+	return (sdata->gGT->gameMode1 & ADVENTURE_ARENA) != 0 && abs(driver->speedApprox) < CHAOS_PARKED_SPEED;
 }
 
 u32 Chaos_ApplyDriver(struct Driver *driver, u32 actions)
 {
-	if (!Chaos_IsRunning(sdata->gGT))
+	if (!Chaos_RulesApply(sdata->gGT))
 	{
 		return actions;
 	}
-	for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
+	const struct ChaosPlayerRuntime *pool = Chaos_HumanPoolForDriver(driver);
+	if (pool == NULL)
 	{
-		actions = Chaos_ApplyPlayerDriver(player, driver, actions);
+		return actions;
+	}
+	if (pool->effects[CHAOS_EFFECT_GROUNDED].active)
+	{
+		actions = Chaos_PreventHopping(driver, actions);
+	}
+	else if (pool->effects[CHAOS_EFFECT_HYDRAULICS].active && !Chaos_IsOnGrid(sdata->gGT) && !Chaos_IsParkedInHub(driver) &&
+	         (driver->kartState == KS_NORMAL || driver->kartState == KS_DRIFTING || driver->kartState == KS_ANTIVSHIFT) &&
+	         driver->rainCloudEffect != RAIN_CLOUD_EFFECT_JUMP_LOCKOUT)
+	{
+		Chaos_RequestHop(driver);
+	}
+	if (pool->effects[CHAOS_EFFECT_BOTTOMLESS_BAG].active && driver->heldItemID == HELD_ITEM_NONE)
+	{
+		VehPhysProc_StartItemRoulette(driver);
+	}
+	if (pool->effects[CHAOS_EFFECT_HOLE_IN_THE_TANK].active)
+	{
+		Chaos_ClearReserves(driver);
+	}
+	const struct ChaosActivation *tax = &pool->effects[CHAOS_EFFECT_WUMPA_TAX];
+	if (tax->active && !Chaos_IsTimeStopped())
+	{
+		Chaos_TickWumpaDrain(tax->elapsedMS, driver);
 	}
 	return actions;
 }

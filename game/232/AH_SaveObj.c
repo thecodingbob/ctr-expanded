@@ -1,5 +1,17 @@
 #include <common.h>
 
+// Suspend the driver from the start of the transition until the camera returns.
+static void AH_SaveObj_WaitForCamera(struct Thread *t)
+{
+	(void)t;
+}
+
+bool AH_SaveObj_IsCameraActive(const struct Driver *driver)
+{
+	return driver != NULL && driver->instSelf != NULL && driver->instSelf->thread != NULL &&
+	       driver->instSelf->thread->funcThTick == AH_SaveObj_WaitForCamera;
+}
+
 void AH_SaveObj_ThDestroy(struct Thread *t)
 {
 	struct SaveObj *save = t->object;
@@ -139,8 +151,7 @@ void AH_SaveObj_ThTick(struct Thread *t)
 				desiredRot.y = GAME_TRACKER->level1->ptrSpawnType2_PosRot->coords.posRot->rot.y + AH_SAVE_CAMERA_ROT.y;
 				desiredRot.z = GAME_TRACKER->level1->ptrSpawnType2_PosRot->coords.posRot->rot.z + AH_SAVE_CAMERA_ROT.z;
 
-				// VehBirth_NullThread is an empty function that does nothing
-				GAME_TRACKER->drivers[0]->instSelf->thread->funcThTick = VehBirth_NullThread;
+				driverInst->thread->funcThTick = AH_SaveObj_WaitForCamera;
 
 				// Set CameraDC's desired position and rotation,
 				// then begin the transition by setting flag
