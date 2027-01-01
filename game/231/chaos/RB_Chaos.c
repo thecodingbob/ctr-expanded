@@ -776,7 +776,7 @@ void Chaos_Update(struct GameTracker *gGT)
 	const bool raceRunning = sdata->chaosRuntime.raceInitialized && !Chaos_IsOnGrid(gGT);
 	const bool wasTimeStopped = Chaos_IsTimeStopped();
 	const bool advanceRace = raceRunning && !wasTimeStopped;
-	if (advanceRace)
+	if (advanceRace && sdata->chaosSettings.trigger != CHAOS_TRIGGER_NONE)
 	{
 		// Tick existing cooldowns before expiry starts any new ones this frame.
 		Chaos_TickCooldowns(gGT->elapsedTimeMS);

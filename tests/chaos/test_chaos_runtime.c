@@ -1156,6 +1156,11 @@ static void TestTickingIds(void)
 	Chaos_BeginRace(&s_tracker);
 	const struct ChaosActivation *wobble = &pool->effects[CHAOS_EFFECT_TOTALLY_SOBER];
 	CTR_TEST_CHECK(pool->numTicking == 1 && pool->numTimed == 0, "a permanent clock uses no timed slot");
+	pool->effectCooldownMS[CHAOS_EFFECT_SUNDAY_DRIVER] = 1000;
+	Tick(16);
+	CTR_TEST_CHECK(pool->effectCooldownMS[CHAOS_EFFECT_SUNDAY_DRIVER] == 1000 && wobble->elapsedMS == 16,
+	               "None skips the cooldown table while advancing permanent clocks");
+	sdata->chaosSettings.trigger = CHAOS_TRIGGER_PICKUP;
 	const ChaosEffectId timed[] = {CHAOS_EFFECT_FLY_ME_TO_THE_MOON, CHAOS_EFFECT_FAIR_MODE,
 	                               CHAOS_EFFECT_SABOTAGE, CHAOS_EFFECT_WUMPA_TAX};
 	for (int i = 0; i < (int)len(timed); i++)
@@ -1176,9 +1181,9 @@ static void TestTickingIds(void)
 	s_tracker.gameMode1 |= PAUSE_ALL;
 	Tick(1000);
 	s_tracker.gameMode1 &= ~PAUSE_ALL;
-	CTR_TEST_CHECK_EQ(wobble->elapsedMS, 101, "pause suspends the permanent clock");
+	CTR_TEST_CHECK_EQ(wobble->elapsedMS, 117, "pause suspends the permanent clock");
 	Tick(200);
-	CTR_TEST_CHECK(wobble->active && wobble->elapsedMS == 301 && grounded->elapsedMS == 0 &&
+	CTR_TEST_CHECK(wobble->active && wobble->elapsedMS == 317 && grounded->elapsedMS == 0 &&
 	               pool->numTimed == 0 && pool->numTicking == 1, "only the permanent clock keeps advancing");
 	Chaos_Reset();
 	CTR_TEST_CHECK(!grounded->active && !wobble->active && pool->numTicking == 0, "reset clears both kinds of permanent state");
