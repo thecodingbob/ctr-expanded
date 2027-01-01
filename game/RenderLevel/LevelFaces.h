@@ -126,7 +126,7 @@ static inline struct LevelPriority LevelFaces_Priority(const struct QuadBlock *b
 		}
 		priority.background = NATIVE_LEVEL_BACKGROUND;
 	}
-	else if (order > 0)
+	else if (order > 0 || (!order && (s8)block->draw_order_high > 0))
 	{
 		if (!LevelFaces_BehindOverlay(block))
 		{

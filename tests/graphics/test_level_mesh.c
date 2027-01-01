@@ -794,6 +794,32 @@ static void TestPadOverlay(void)
 	               !pad.corners[0] && !pad.corners[1], "only the road yields depth under a driveable pad");
 	LevelMesh_Free(&residentMesh);
 
+	// Yoshi Circuit leaves the low order neutral on both road and pad.
+	blocks[2].quadFlags = QUADBLOCK_FLAG_GROUND;
+	blocks[2].draw_order_low = 0;
+	blocks[2].draw_order_high = 0x04040404;
+	CTR_TEST_CHECK(LevelMesh_Build(&residentMesh, &level, &source), "build detail-only road under a pad");
+	struct LevelPriority detail = LevelFaces_Priority(blocks + 2);
+	CTR_TEST_CHECK(detail.background && detail.bias == (1 << NATIVE_LEVEL_PRIORITY_SHIFT) &&
+	               !LevelFaces_Priority(blocks).bias, "only the detailed road yields to the pad");
+	LevelMesh_Free(&residentMesh);
+	blocks[2].draw_order_high = 0x04000404;
+	CTR_TEST_CHECK(LevelMesh_Build(&residentMesh, &level, &source), "build mixed road orders");
+	CTR_TEST_CHECK(!LevelFaces_BehindOverlay(blocks + 2), "mixed face orders do not shift the whole road");
+	LevelMesh_Free(&residentMesh);
+	blocks[0].draw_order_high = 0x04040404;
+	blocks[2].index[0] = 0;
+	blocks[2].draw_order_high = 0;
+	CTR_TEST_CHECK(LevelMesh_Build(&residentMesh, &level, &source), "build identical grids with the road first");
+	CTR_TEST_CHECK(LevelFaces_BehindOverlay(blocks) && residentMesh.surfaces[2].turboPad &&
+	               !LevelFaces_BehindOverlay(blocks + 2), "a coincident road cannot claim the pad trigger");
+	LevelMesh_Free(&residentMesh);
+	blocks[0].draw_order_high = 0;
+	blocks[2].index[0] = 18;
+	blocks[2].quadFlags = 0;
+	blocks[2].draw_order_low = 5;
+	blocks[2].draw_order_high = 0x05050505;
+
 	// Tiger Temple has both rotated and slightly tilted trigger grids.
 	const u16 rotated[] = {1, 3, 0, 2, 7, 4, 6, 8, 5};
 	CTR_TEST_CHECK(LevelMesh_IsPadOverlay(castle, rotated, blocks[1].index), "grid orientation does not change pad identity");
@@ -848,8 +874,43 @@ static void TestWallOverlays(void)
 	CTR_TEST_CHECK(!surfaces[0].behindOverlay, "mixed wall orders retain geometric depth");
 }
 
+static void TestBannerBase(void)
+{
+	CTR_TEST_SECTION("Banner sharing half a curved collision wall");
+	struct QuadBlock blocks[] = {
+	    {.index = {0, 1, 2, 3, 4, 5, 6, 7, 8}, .quadFlags = QUADBLOCK_FLAG_COLLISION_SURFACE, .draw_order_high = 0x04040404},
+	    {.index = {9, 10, 11, 12, 13, 14, 15, 16, 17}},
+	};
+	struct LevVertex vertices[18] = {0};
+	vertices[1].pos = (SVec3){0, 200, 0};
+	vertices[2].pos = (SVec3){200, 16, 30};
+	vertices[3].pos = (SVec3){200, 216, 30};
+	vertices[5].pos = (SVec3){100, 8, 24};
+	vertices[6].pos = (SVec3){100, 108, 24};
+	vertices[9].pos = vertices[5].pos;
+	vertices[11].pos = vertices[0].pos;
+	vertices[10].pos = (SVec3){100, 48, 24};
+	vertices[12].pos = (SVec3){0, 40, 0};
+	vertices[15].pos = (SVec3){50, 24, 12};
+	struct mesh_info source = {.ptrQuadBlockArray = blocks, .numQuadBlock = len(blocks),
+	                           .ptrVertexArray = vertices, .numVertex = len(vertices)};
+	struct LevelSurface surfaces[2] = {0};
+	bool animated[2] = {false};
+	struct LevelMesh mesh = {.surfaces = surfaces, .animated = animated};
+	LevelSurface_Build(surfaces, vertices, blocks[0].index);
+	LevelSurface_Build(surfaces + 1, vertices, blocks[1].index);
+	LevelMesh_FindStructuralWalls(&mesh, &source);
+	LevelMesh_FindWallOverlays(&mesh, &source);
+	CTR_TEST_CHECK(surfaces[0].behindOverlay && !surfaces[1].behindOverlay, "a reversed half-edge with separate indices identifies the backdrop");
+	surfaces[0].behindOverlay = false;
+	vertices[9].pos.z++;
+	LevelMesh_FindWallOverlays(&mesh, &source);
+	CTR_TEST_CHECK(!surfaces[0].behindOverlay, "one shared corner cannot shift a wall");
+}
+
 int main(void)
 {
+	TestBannerBase();
 	TestWallOverlays();
 	TestPadOverlay();
 	TestWarpPadGround();
