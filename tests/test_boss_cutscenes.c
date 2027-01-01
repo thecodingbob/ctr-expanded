@@ -475,14 +475,33 @@ static void TestAwardVoice(void)
 static void TestPodiumLoop(void)
 {
 	CTR_TEST_SECTION("custom podium loop");
-	enum { WARTHOG_FRAME_COUNT = 16 };
+	struct ModelAnim run = {.numFrames = 16}, attack = {.numFrames = 24}, recover = {.numFrames = 13}, idle = {.numFrames = 1};
+	struct ModelAnim *clips[] = {&run, &attack, &recover, &idle};
+	struct ModelHeader header = {.numAnimations = len(clips), .ptrAnimations = clips};
+	struct CsOpcodeMeta clip = {0};
+	unsigned start = 0;
+	for (unsigned i = 0; i < len(clips); i++)
+	{
+		CTR_TEST_CHECK(CS_ScriptCmd_PodiumClip(&clip, &header, start) && clip.opcode == CS_OPCODE_PODIUM_LOOP &&
+		                   clip.animIndex == (s16)i && clip.arg0.i == 0 && clip.arg1.i == clips[i]->numFrames - 1 &&
+		                   clip.frameStart == 1 && clip.frameEnd == 1,
+		               "each Warthog clip plays once in index order for its full length");
+		start = clip.animIndex + 1;
+	}
+	CTR_TEST_CHECK(clip.arg1.i == 0 && CS_ScriptCmd_PodiumClip(&clip, &header, start) && clip.animIndex == 0,
+	               "one frame of idle leads straight back to run");
+	clips[1] = NULL;
+	recover.numFrames = 0;
+	CTR_TEST_CHECK(CS_ScriptCmd_PodiumClip(&clip, &header, 1) && clip.animIndex == 3, "missing and empty clips are skipped");
+	header.numAnimations = 1;
+	CTR_TEST_CHECK(!CS_ScriptCmd_PodiumClip(&clip, &header, 0), "single-clip models keep the default script");
 	struct CutsceneObj cs = {0};
 	cs.metadataMeta = &cs.decodedOpcode;
 	CS_ScriptCmd_OpcodeAt(&cs, CS_SCRIPT(script_default));
 	const struct CsOpcodeMeta *op = cs.metadataMeta;
 	CTR_TEST_CHECK(op->opcode == CS_OPCODE_ANIM_RANGE && op->animIndex == 0 && op->arg0.i == 0 &&
-	                   op->arg1.i >= WARTHOG_FRAME_COUNT - 1 && op->frameStart > 1,
-	               "the default script repeats the first clip from frame zero through Warthog's last frame");
+	                   op->arg1.i >= run.numFrames - 1 && op->frameStart > 1,
+	               "the default script repeats a single clip from frame zero");
 	CS_ScriptCmd_OpcodeNext(&cs);
 	CTR_TEST_CHECK(op->opcode == CS_OPCODE_GOTO, "the loop branches after the repeated animation");
 }

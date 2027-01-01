@@ -675,6 +675,7 @@ afterCameraAndSkipChecks:
 
 		case CS_OPCODE_ANIM_ROT_RANGE:
 		case CS_OPCODE_ANIM_SYNC_MARKER:
+		case CS_OPCODE_PODIUM_LOOP:
 		case CS_OPCODE_ANIM_RANGE:
 			if (instance != 0)
 			{
@@ -752,7 +753,13 @@ afterCameraAndSkipChecks:
 				}
 			}
 
-			if ((frameBoundaryHit) || (opcodeDuration < 1))
+			if (frameBoundaryHit && opcodeMeta->opcode == CS_OPCODE_PODIUM_LOOP)
+			{
+				CS_ScriptCmd_PodiumClip(opcodeMeta, &instance->model->headers[lodIndexState], animIndex + 1);
+				animIndex = opcodeMeta->animIndex;
+				animFrame32 = 0;
+			}
+			else if ((frameBoundaryHit) || (opcodeDuration < 1))
 			{
 				opcodeDuration = opcodeDuration + -1;
 				if (opcodeDuration < 1)
@@ -1642,7 +1649,10 @@ static struct Thread *CS_Thread_Create(s32 modelID, const char *name, struct CsT
 	}
 	else if (custom || (rankModel != NULL && !CS_Thread_ModelAnimates(rankModel)))
 	{
-		CS_ScriptCmd_OpcodeAt(cs, CS_SCRIPT(script_default));
+		if (!custom || !CS_ScriptCmd_PodiumClip(cs->metadataMeta, &rankModel->headers[0], 0))
+		{
+			CS_ScriptCmd_OpcodeAt(cs, CS_SCRIPT(script_default));
+		}
 	}
 	else
 	{

@@ -387,9 +387,10 @@ fails, the rank keeps its retail model and dance script.
 `CS_Thread_InitPodiumRacer` selects the model by rank. The instance receives the
 model pointer directly and its thread also uses `-1` for custom models. The base
 dance ID still selects the retail fallback, sound bank and winner's music.
-Custom poses use the default loop to repeat the first animation from frame zero
-through its last frame. This skips the base character's scripted pauses, rotations
-and effects. Static models stay still.
+Custom podium models play each animation once in index order, then loop back to
+the first. A one-frame pose lasts one animation tick. Missing and empty clips
+are skipped. Single clips keep the default loop and static models stay still.
+The base character's scripted pauses, rotations and effects are skipped.
 `CS_Podium_UpdateRankVisibility` likewise matches ranks by model when
 hiding the top two during the camera pan. Only drivers draw wheels, so each rank
 showing the HI model gets a tire stand-in thread with the base's wheel size.
