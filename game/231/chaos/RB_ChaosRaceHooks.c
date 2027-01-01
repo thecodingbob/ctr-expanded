@@ -354,20 +354,20 @@ u32 Chaos_ApplyDriver(struct Driver *driver, u32 actions)
 	{
 		return actions;
 	}
-	if (Chaos_IsActiveForDriver(CHAOS_EFFECT_GROUNDED, driver))
-	{
-		actions = Chaos_PreventHopping(driver, actions);
-	}
-	else if (Chaos_IsActiveForDriver(CHAOS_EFFECT_HYDRAULICS, driver) && !Chaos_IsOnGrid(sdata->gGT) && !Chaos_IsParkedInHub(driver) &&
-	         (driver->kartState == KS_NORMAL || driver->kartState == KS_DRIFTING || driver->kartState == KS_ANTIVSHIFT) &&
-	         driver->rainCloudEffect != RAIN_CLOUD_EFFECT_JUMP_LOCKOUT)
-	{
-		Chaos_RequestHop(driver);
-	}
 	const struct ChaosPlayerRuntime *pool = Chaos_HumanPoolForDriver(driver);
 	if (pool == NULL)
 	{
 		return actions;
+	}
+	if (pool->effects[CHAOS_EFFECT_GROUNDED].active)
+	{
+		actions = Chaos_PreventHopping(driver, actions);
+	}
+	else if (pool->effects[CHAOS_EFFECT_HYDRAULICS].active && !Chaos_IsOnGrid(sdata->gGT) && !Chaos_IsParkedInHub(driver) &&
+	         (driver->kartState == KS_NORMAL || driver->kartState == KS_DRIFTING || driver->kartState == KS_ANTIVSHIFT) &&
+	         driver->rainCloudEffect != RAIN_CLOUD_EFFECT_JUMP_LOCKOUT)
+	{
+		Chaos_RequestHop(driver);
 	}
 	if (pool->effects[CHAOS_EFFECT_BOTTOMLESS_BAG].active && driver->heldItemID == HELD_ITEM_NONE)
 	{
