@@ -16,7 +16,7 @@ enum
 
 static const struct ChaosActivation *Chaos_FindTiltPanic(const struct Driver *driver)
 {
-	if (!Chaos_IsRunning(sdata->gGT))
+	if (!Chaos_RulesApply(sdata->gGT) || (sdata->chaosRuntime.hubInitialized && AH_SaveObj_IsCameraActive(driver)))
 	{
 		return NULL;
 	}
@@ -36,7 +36,11 @@ static int Chaos_TiltPanicAmount(const struct Driver *driver)
 	{
 		return 0;
 	}
-	s32 ramp = entry->elapsedMS < entry->remainingMS ? entry->elapsedMS : entry->remainingMS;
+	s32 ramp = entry->elapsedMS;
+	if (!entry->alwaysOn && entry->remainingMS < ramp)
+	{
+		ramp = entry->remainingMS;
+	}
 	if (ramp > CHAOS_TILT_PANIC_RAMP_MS)
 	{
 		ramp = CHAOS_TILT_PANIC_RAMP_MS;
@@ -54,7 +58,7 @@ static int Chaos_TiltPanicPush(const struct Driver *driver)
 {
 	const bool held = driver != NULL && (driver->kartState == KS_MASK_GRABBED || driver->kartState == KS_ENGINE_REVVING ||
 	                                     driver->kartState == KS_WARP_PAD || driver->kartState == KS_FREEZE);
-	return held ? 0 : Chaos_TiltPanicAmount(driver) * CHAOS_TILT_PANIC_PUSH_SPEED / FP(1.0);
+	return held || Chaos_IsOnGrid(sdata->gGT) ? 0 : Chaos_TiltPanicAmount(driver) * CHAOS_TILT_PANIC_PUSH_SPEED / FP(1.0);
 }
 
 void Chaos_PushDriver(struct Driver *driver)

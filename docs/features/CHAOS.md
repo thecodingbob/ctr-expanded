@@ -1,11 +1,11 @@
 # Chaos mode
 
-Chaos adds temporary gameplay effects to Adventure, Arcade, VS and Battle:
+Chaos adds timed and Always On effects to Adventure, Arcade, VS and Battle:
 reversed steering, giant karts, explosive crates and more. You choose which
 effects can appear and what triggers them.
 
 It works in solo Adventure and [2P co-op Adventure](2P_ADVENTURE.md).
-The hub is unaffected; Chaos runs in Adventure events,
+Adventure hubs support Always On effects. Triggers run in Adventure events,
 including trophy, boss, CTR, relic, crystal and gem-cup challenges.
 
 ## Arcade, VS and Battle
@@ -129,23 +129,22 @@ Nothing starts during the race, so only the **Always On Effects** are active. Du
 
 ## Always On Effects
 
-The game sets up these effects before the countdown. Driving rules take effect at GO and last until each player finishes. 
+Always On effects start during the countdown.
 Always On effects work with any trigger and leave all four timed slots free. Pause and choose
 **Chaos Rules** to see them.
 
-The page offers **Mirror, Mirror**, **Grounded**, **Fly Me to the Moon**, **Heavy Metal**,
-**Sunday Driver**, **Gotta Go Fast**, **Fair Mode**, **Big Kart Energy**, **Small Kart Energy**,
-**Hydraulics**, **Classic GTA** and **Director's Cut**. Effects that do not fit the event are left out.
-
+Instant effects, **Za Warudo**, **Early Verdict** and **Ghosting** are unavailable here. 
+The menu also hides effects that do not fit the event. Duration limits apply only to timed activations.
 - Turning one on turns off any other that cannot run with it, such as Fly Me to the Moon and
   Heavy Metal.
-- In the hubs, Classic GTA gives way to the normal camera at the save screen, and Hydraulics
+- In the hubs, Classic GTA and Tilt Panic give way to the save camera, and Hydraulics
   only hops while the kart is moving.
 - During the race, a trigger skips an effect that is already always on and any effect that would
   replace one.
-- Excluded players are not affected. With Per player distribution, every included player gets them.
-- In Adventure they also run in the hubs, except Director's Cut, which needs a race track. Triggers
-  only run in races.
+- Every included player gets the selected driving rules, even with Per player distribution.
+  Bot effects and shared effects such as Silent Movie apply once across the event.
+- Adventure hubs keep permanent effects running. Triggers and bot effects only run in races.
+  Director's Cut, Anxious Mask and Bottomless Bag are disabled in hubs.
 - An Adventure file stores the choice. In Arcade, VS and Battle it is kept until the game closes
   or an Adventure file is created or loaded.
 

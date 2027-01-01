@@ -3,8 +3,9 @@
 
 void Chaos_Init(u32 seed);
 void Chaos_Reset(void);
+// Timed effects and triggers run only after GO.
 bool Chaos_IsRunning(const struct GameTracker *gGT);
-// A race or, for Always On alone, the Adventure hub.
+// Permanent rules also apply on the starting grid and in the Adventure hub.
 bool Chaos_RulesApply(const struct GameTracker *gGT);
 bool Chaos_IsHubViewActive(const struct GameTracker *gGT);
 bool Chaos_UsesPersonalPools(void);

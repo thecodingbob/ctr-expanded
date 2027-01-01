@@ -6,7 +6,7 @@
 static inline bool ChaosEvent_EffectFits(ChaosEffectId effect, int gameMode1, int players, int bots, int characters)
 {
 	const ChaosEffectDef *def = ChaosEffect_Def(effect);
-	if (def == NULL)
+	if (def == NULL || ((gameMode1 & ADVENTURE_ARENA) != 0 && (def->disallowInHub || def->scope == CHAOS_SCOPE_BOTS)))
 	{
 		return false;
 	}

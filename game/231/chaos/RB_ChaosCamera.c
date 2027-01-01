@@ -78,8 +78,7 @@ static const struct Driver *Chaos_TopDownDriver(const struct PushBuffer *pushBuf
 {
 	const struct GameTracker *tracker = sdata->gGT;
 	const bool raceView = sdata->chaosRuntime.raceInitialized && sdata->chaosSettings.armed &&
-	                      ChaosGate_IsRaceEligible(tracker->gameMode1 & ~PAUSE_ALL, tracker->overlayIndex_Threads,
-	                                               tracker->trafficLightsTimer < 1);
+	                      ChaosGate_IsRaceEligible(tracker->gameMode1 & ~PAUSE_ALL, tracker->overlayIndex_Threads, true);
 	if (pushBuffer == NULL || (!raceView && !Chaos_IsHubViewActive(tracker)))
 	{
 		return NULL;

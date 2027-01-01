@@ -113,6 +113,8 @@ typedef struct
 	u8 scope;
 	// Timed effects always tick. Permanent ones only need a clock for periodic behavior.
 	bool needsElapsedTime;
+	bool disallowAlwaysOn;
+	bool disallowInHub;
 	// Longest duration an activation may have; zero leaves the requested duration alone.
 	s32 maxDurationMS;
 } ChaosEffectDef;
@@ -132,7 +134,7 @@ static const ChaosEffectDef g_chaosEffectDefs[CHAOS_EFFECT_COUNT] =
 	[CHAOS_EFFECT_WUMPA_TAX] = { "wumpa-tax", "Wumpa Tax", CHAOS_SCOPE_HUMANS, .needsElapsedTime = true },
 	[CHAOS_EFFECT_CLOCKBLOCKED] = { "clockblocked", "Clockblocked", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_BROWN_FIRE] = { "brown-fire", "Brown Fire", CHAOS_SCOPE_HUMANS },
-	[CHAOS_EFFECT_ANXIOUS_MASK] = { "anxious-mask", "Anxious Mask", CHAOS_SCOPE_HUMANS },
+	[CHAOS_EFFECT_ANXIOUS_MASK] = { "anxious-mask", "Anxious Mask", CHAOS_SCOPE_HUMANS, .disallowInHub = true },
 	[CHAOS_EFFECT_UNBREAKABLE] = { "unbreakable", "Unbreakable", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_BIG_KART_ENERGY] = { "big-kart-energy", "Big Kart Energy", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_USE_THIS] = { "use-this", "Use This!", CHAOS_SCOPE_HUMANS },
@@ -157,16 +159,16 @@ static const ChaosEffectDef g_chaosEffectDefs[CHAOS_EFFECT_COUNT] =
 	[CHAOS_EFFECT_OUT_OF_SIGHT] = { "out-of-sight", "Out of Sight", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_YARDRAT_TRAINING] = { "yardrat-training", "Yardrat Training", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_DEFECTIVE_TELEPORT] = { "defective-teleport", "Defective Teleport", CHAOS_SCOPE_HUMANS },
-	[CHAOS_EFFECT_ZA_WARUDO] = { "za-warudo", "Za Warudo", CHAOS_SCOPE_ALL, .maxDurationMS = CHAOS_TIME_STOP_MAX_MS },
+	[CHAOS_EFFECT_ZA_WARUDO] = { "za-warudo", "Za Warudo", CHAOS_SCOPE_ALL, .maxDurationMS = CHAOS_TIME_STOP_MAX_MS, .disallowAlwaysOn = true },
 	[CHAOS_EFFECT_KING_CRIMSON] = { "king-crimson", "King Crimson", CHAOS_SCOPE_BOTS },
 	[CHAOS_EFFECT_ARENA_CHUMPS] = { "arena-chumps", "Arena Chumps", CHAOS_SCOPE_BOTS },
 	[CHAOS_EFFECT_RAINY_DAY] = { "rainy-day", "Rainy Day", CHAOS_SCOPE_BOTS },
 	[CHAOS_EFFECT_RETURN_TO_SENDER] = { "return-to-sender", "Return to Sender", CHAOS_SCOPE_BOTS },
-	[CHAOS_EFFECT_BOTTOMLESS_BAG] = { "bottomless-bag", "Bottomless Bag", CHAOS_SCOPE_HUMANS, .maxDurationMS = CHAOS_BOTTOMLESS_BAG_MAX_MS },
+	[CHAOS_EFFECT_BOTTOMLESS_BAG] = { "bottomless-bag", "Bottomless Bag", CHAOS_SCOPE_HUMANS, .maxDurationMS = CHAOS_BOTTOMLESS_BAG_MAX_MS, .disallowInHub = true },
 	[CHAOS_EFFECT_X_RAY_VISION] = { "x-ray-vision", "X-Ray Vision", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_OUT_OF_BUDGET] = { "out-of-budget", "Out of Budget", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_VACUUM_CLEANER] = { "vacuum-cleaner", "Vacuum Cleaner", CHAOS_SCOPE_HUMANS },
-	[CHAOS_EFFECT_GHOSTING] = { "ghosting", "Ghosting", CHAOS_SCOPE_HUMANS, .maxDurationMS = CHAOS_GHOSTING_MAX_MS },
+	[CHAOS_EFFECT_GHOSTING] = { "ghosting", "Ghosting", CHAOS_SCOPE_HUMANS, .maxDurationMS = CHAOS_GHOSTING_MAX_MS, .disallowAlwaysOn = true },
 	[CHAOS_EFFECT_NITRO_FUELED] = { "nitro-fueled", "Nitro-Fueled", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_WRONG_KART_GAME] = { "wrong-kart-game", "Wrong Kart Game", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_SILENT_MOVIE] = { "silent-movie", "Silent Movie", CHAOS_SCOPE_ALL },
@@ -174,8 +176,8 @@ static const ChaosEffectDef g_chaosEffectDefs[CHAOS_EFFECT_COUNT] =
 	[CHAOS_EFFECT_TILT_PANIC] = { "tilt-panic", "Tilt Panic", CHAOS_SCOPE_HUMANS, .needsElapsedTime = true },
 	[CHAOS_EFFECT_SHUFFLE_HAPPENS] = { "shuffle-happens", "Shuffle Happens", CHAOS_SCOPE_ALL },
 	[CHAOS_EFFECT_WRONG_ORCHESTRA] = { "wrong-orchestra", "Wrong Orchestra", CHAOS_SCOPE_ALL },
-	[CHAOS_EFFECT_EARLY_VERDICT] = { "early-verdict", "Early Verdict", CHAOS_SCOPE_ALL },
-	[CHAOS_EFFECT_DIRECTORS_CUT] = { "directors-cut", "Director's Cut", CHAOS_SCOPE_HUMANS },
+	[CHAOS_EFFECT_EARLY_VERDICT] = { "early-verdict", "Early Verdict", CHAOS_SCOPE_ALL, .disallowAlwaysOn = true },
+	[CHAOS_EFFECT_DIRECTORS_CUT] = { "directors-cut", "Director's Cut", CHAOS_SCOPE_HUMANS, .disallowInHub = true },
 };
 
 static inline bool ChaosEffect_IsInstant(ChaosEffectId id)
@@ -191,31 +193,19 @@ static inline bool ChaosEffect_IsInstant(ChaosEffectId id)
 	       id == CHAOS_EFFECT_SHUFFLE_HAPPENS || id == CHAOS_EFFECT_WRONG_ORCHESTRA;
 }
 
-// Effects that make sense for a whole race. The rest are instant, change something
-// once, or wear thin when they never stop. Files store the position in this list, so only
-// append to it.
-static const ChaosEffectId s_chaosAlwaysOnEffects[] = {
-	CHAOS_EFFECT_MIRROR_MIRROR,   CHAOS_EFFECT_GROUNDED,         CHAOS_EFFECT_FLY_ME_TO_THE_MOON,
-	CHAOS_EFFECT_HEAVY_METAL,     CHAOS_EFFECT_SUNDAY_DRIVER,    CHAOS_EFFECT_GOTTA_GO_FAST,
-	CHAOS_EFFECT_FAIR_MODE,       CHAOS_EFFECT_BIG_KART_ENERGY,  CHAOS_EFFECT_SMALL_KART_ENERGY,
-	CHAOS_EFFECT_HYDRAULICS,      CHAOS_EFFECT_CLASSIC_GTA,      CHAOS_EFFECT_DIRECTORS_CUT,
-};
-
-enum
+static inline const ChaosEffectDef *ChaosEffect_Def(ChaosEffectId id)
 {
-	CHAOS_ALWAYS_ON_EFFECT_COUNT = sizeof(s_chaosAlwaysOnEffects) / sizeof(s_chaosAlwaysOnEffects[0]),
-};
+	if ((id < 0) || (id >= CHAOS_EFFECT_COUNT) || g_chaosEffectDefs[id].slug == NULL)
+	{
+		return NULL;
+	}
+	return &g_chaosEffectDefs[id];
+}
 
 static inline bool ChaosEffect_CanStayOn(ChaosEffectId id)
 {
-	for (int i = 0; i < CHAOS_ALWAYS_ON_EFFECT_COUNT; i++)
-	{
-		if (id == s_chaosAlwaysOnEffects[i])
-		{
-			return true;
-		}
-	}
-	return false;
+	const ChaosEffectDef *def = ChaosEffect_Def(id);
+	return def != NULL && !def->disallowAlwaysOn && !ChaosEffect_IsInstant(id);
 }
 
 // Whether starting one effect ends the other.
@@ -268,10 +258,10 @@ static inline void ChaosEffect_BuildExclusions(const bool *alwaysOn, bool *block
 	{
 		blocked[id] = false;
 	}
-	for (int i = 0; i < CHAOS_ALWAYS_ON_EFFECT_COUNT; i++)
+	for (int i = 0; i < CHAOS_EFFECT_COUNT; i++)
 	{
-		const ChaosEffectId permanent = s_chaosAlwaysOnEffects[i];
-		if (!alwaysOn[permanent])
+		const ChaosEffectId permanent = (ChaosEffectId)i;
+		if (!alwaysOn[permanent] || !ChaosEffect_CanStayOn(permanent))
 		{
 			continue;
 		}
@@ -281,15 +271,6 @@ static inline void ChaosEffect_BuildExclusions(const bool *alwaysOn, bool *block
 			blocked[id] |= ChaosEffect_Replaces((ChaosEffectId)id, permanent);
 		}
 	}
-}
-
-static inline const ChaosEffectDef *ChaosEffect_Def(ChaosEffectId id)
-{
-	if ((id < 0) || (id >= CHAOS_EFFECT_COUNT) || g_chaosEffectDefs[id].slug == NULL)
-	{
-		return NULL;
-	}
-	return &g_chaosEffectDefs[id];
 }
 
 static inline ChaosEffectId ChaosEffect_FromIndex(int index)

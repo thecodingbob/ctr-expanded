@@ -289,6 +289,37 @@ static void TestPersonalInputOrder(void)
 	               "expiry clears all four input effects");
 }
 
+static void TestPermanentScopes(void)
+{
+	CTR_TEST_SECTION("personal permanent rules store global and bot activations only once");
+	SetupPersonalWorld(ARCADE_MODE, 3);
+	s_tracker.numBotsNextGame = 1;
+	struct ChaosSettings *settings = &sdata->chaosSettings;
+	settings->trigger = CHAOS_TRIGGER_NONE;
+	settings->disabledPlayers[0] = true;
+	settings->alwaysOn[CHAOS_EFFECT_ARENA_CHAMPIONS] = true;
+	settings->alwaysOn[CHAOS_EFFECT_SILENT_MOVIE] = true;
+	settings->alwaysOn[CHAOS_EFFECT_WHO_BOUND_THIS] = true;
+	settings->alwaysOn[CHAOS_EFFECT_BOTTOMLESS_BAG] = true;
+	ChaosEffect_BuildExclusions(settings->alwaysOn, settings->blockedByAlwaysOn);
+	Chaos_BeginRace(&s_tracker);
+	const struct ChaosRuntime *runtime = &sdata->chaosRuntime;
+	const u32 rng = sdata->chaosRng;
+	Tick(CHAOS_CONTROL_SHUFFLE_MAX_MS + CHAOS_BOTTOMLESS_BAG_MAX_MS);
+	CTR_TEST_CHECK_EQ(sdata->chaosRng, rng, "controls are shuffled only at entry");
+	for (int player = 0; player < 3; player++)
+	{
+		const struct ChaosActivation *effects = runtime->players[player].effects;
+		CTR_TEST_CHECK(effects[CHAOS_EFFECT_ARENA_CHAMPIONS].active == (player == 0) &&
+		               effects[CHAOS_EFFECT_SILENT_MOVIE].active == (player == 0), "shared state lives in pool zero even when P1 is excluded");
+		CTR_TEST_CHECK(effects[CHAOS_EFFECT_WHO_BOUND_THIS].active == (player != 0) &&
+		               effects[CHAOS_EFFECT_BOTTOMLESS_BAG].active == (player != 0), "included players keep capped effects permanently");
+	}
+	struct Driver bot = {.driverID = 3, .actionsFlagSet = ACTION_BOT};
+	CTR_TEST_CHECK(Chaos_IsActiveForDriver(CHAOS_EFFECT_ARENA_CHAMPIONS, &bot), "bot speed is independent of the human pool owner");
+	Chaos_Reset();
+}
+
 static void TestPersonalSteeringChanges(void)
 {
 	CTR_TEST_SECTION("personal steering follows timer expiry and permanent rules");
@@ -983,6 +1014,7 @@ int main(void)
 	TestPersonalInputAndOneOff();
 	TestPersonalInputOrder();
 	TestPersonalSteeringChanges();
+	TestPermanentScopes();
 	TestPersonalCapacity();
 	TestPersonalScaleAndCamera();
 	TestPersonalNoticeCapacity();

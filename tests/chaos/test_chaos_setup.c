@@ -692,6 +692,7 @@ static void TestCompatibleEffectRows(void)
 				const bool bots = (adventure || modes[mode] == ARCADE_MODE) && (players <= 2 || extended);
 				const bool teleports = (modes[mode] & (BATTLE_MODE | CRYSTAL_CHALLENGE)) == 0;
 				int row = 0;
+				int permanentRow = 0;
 				ChaosEffectId lastEffect = CHAOS_EFFECT_NONE;
 				for (int id = 0; id < CHAOS_EFFECT_COUNT; id++)
 				{
@@ -706,8 +707,13 @@ static void TestCompatibleEffectRows(void)
 						CTR_TEST_CHECK_EQ(Chaos_EffectForRow(row++), id,
 						                  "rows follow event type and the prospective grid in catalogue order, ignoring title-menu flags");
 						lastEffect = (ChaosEffectId)id;
+						if (ChaosEffect_CanStayOn(lastEffect))
+						{
+							CTR_TEST_CHECK_EQ(Chaos_AlwaysOnForRow(permanentRow++), id, "permanent choices respect the prospective race and bot grid");
+						}
 					}
 				}
+				CTR_TEST_CHECK_EQ(sdata->chaosMenu.numAlwaysOn, permanentRow, "no extra permanent choices are shown");
 				CTR_TEST_CHECK_EQ(Chaos_PageRowCount(&sdata->chaosMenu), row, "scrolling counts only compatible effects");
 				CTR_TEST_CHECK_EQ(Chaos_EffectForRow(row), CHAOS_EFFECT_NONE, "no effect exists past the filtered list");
 				MM_menuChaosConfig.rowSelected = row - 1;

@@ -358,7 +358,7 @@ u32 Chaos_ApplyDriver(struct Driver *driver, u32 actions)
 	{
 		actions = Chaos_PreventHopping(driver, actions);
 	}
-	else if (Chaos_IsActiveForDriver(CHAOS_EFFECT_HYDRAULICS, driver) && !Chaos_IsParkedInHub(driver) &&
+	else if (Chaos_IsActiveForDriver(CHAOS_EFFECT_HYDRAULICS, driver) && !Chaos_IsOnGrid(sdata->gGT) && !Chaos_IsParkedInHub(driver) &&
 	         (driver->kartState == KS_NORMAL || driver->kartState == KS_DRIFTING || driver->kartState == KS_ANTIVSHIFT) &&
 	         driver->rainCloudEffect != RAIN_CLOUD_EFFECT_JUMP_LOCKOUT)
 	{

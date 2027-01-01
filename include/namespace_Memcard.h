@@ -695,9 +695,10 @@ enum ChaosSaveConstants
 	// V3 gives up one more bitset byte to the cooldown.
 	CHAOS_SAVE_V3_EFFECT_BYTES = CHAOS_SAVE_V2_EFFECT_BYTES - 1,
 	CHAOS_SAVE_V3_EFFECT_CAPACITY = CHAOS_SAVE_V3_EFFECT_BYTES * 8,
-	// V4 packs the player options to make room for the Always On effects.
-	CHAOS_SAVE_ALWAYS_ON_BYTES = CHAOS_MAX_HUMAN_PLAYERS - 1,
-	CHAOS_SAVE_ALWAYS_ON_CAPACITY = CHAOS_SAVE_ALWAYS_ON_BYTES * 8,
+	// V4 uses parallel bitsets indexed by the same stable effect ID.
+	CHAOS_SAVE_V4_EFFECT_BYTES = CHAOS_SAVE_EFFECT_BYTES / 2,
+	CHAOS_SAVE_V4_EFFECT_CAPACITY = CHAOS_SAVE_V4_EFFECT_BYTES * 8,
+	CHAOS_SAVE_PERSONAL = 1u << CHAOS_MAX_HUMAN_PLAYERS,
 	// Low byte identifies Chaos ('C'); high byte is the format version.
 	CHAOS_SAVE_FORMAT_V1 = 0x0143,
 	CHAOS_SAVE_FORMAT_V2 = 0x0243,
@@ -705,11 +706,24 @@ enum ChaosSaveConstants
 	CHAOS_SAVE_FORMAT_V4 = 0x0443,
 };
 
-// Fixed 24-byte disk entry. V2 to V4 interpret the tail as options.
+// V4 fits the three menu timers and player options in the first four bytes.
 struct ChaosSettingsSaved
 {
-	u16 durationSeconds;
-	u16 triggerIntervalSeconds;
+	union
+	{
+		struct
+		{
+			u16 durationSeconds;
+			u16 triggerIntervalSeconds;
+		};
+		struct
+		{
+			u8 durationSeconds;
+			u8 triggerIntervalSeconds;
+			u8 cooldownSeconds;
+			u8 playerFlags;
+		} timersAndPlayers;
+	};
 	u8 trigger;
 	u8 armed;
 	union
@@ -729,14 +743,10 @@ struct ChaosSettingsSaved
 			u8 distribution;
 			u8 disabledPlayers[CHAOS_MAX_HUMAN_PLAYERS];
 		} v3;
-		// Written with Always On; matches V3 up to the player options.
 		struct
 		{
-			u8 effectBits[CHAOS_SAVE_V3_EFFECT_BYTES];
-			u8 cooldownSeconds;
-			u8 distribution;
-			u8 disabledPlayerBits;
-			u8 alwaysOnBits[CHAOS_SAVE_ALWAYS_ON_BYTES];
+			u8 effectBits[CHAOS_SAVE_V4_EFFECT_BYTES];
+			u8 alwaysOnBits[CHAOS_SAVE_V4_EFFECT_BYTES];
 		} v4;
 	};
 	u16 format;
@@ -789,7 +799,8 @@ CTR_STATIC_ASSERT(OFFSETOF(struct MemcardProfile, gameSave) == 0x144);
 CTR_STATIC_ASSERT(sizeof(struct MemcardProfile) == 0x1600);
 CTR_STATIC_ASSERT(sizeof(struct AdvProgress) == 0x50);
 // Only the disk shape is pinned; catalogue growth leaves the slot stride alone.
-CTR_STATIC_ASSERT((int)CHAOS_EFFECT_COUNT <= (int)CHAOS_SAVE_V3_EFFECT_CAPACITY);
+CTR_STATIC_ASSERT((int)CHAOS_EFFECT_COUNT <= (int)CHAOS_SAVE_V4_EFFECT_CAPACITY);
+CTR_STATIC_ASSERT(CHAOS_SAVE_PERSONAL <= UINT8_MAX);
 CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, durationSeconds) == 0x0);
 CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, triggerIntervalSeconds) == 0x2);
 CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, trigger) == 0x4);
@@ -800,10 +811,8 @@ CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, v2.disabledPlayers) == 0x1
 CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, v3.cooldownSeconds) == 0x10);
 CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, v3.distribution) == 0x11);
 CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, v3.disabledPlayers) == 0x12);
-CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, v4.cooldownSeconds) == 0x10);
-CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, v4.distribution) == 0x11);
-CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, v4.disabledPlayerBits) == 0x12);
-CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, v4.alwaysOnBits) == 0x13);
+CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, timersAndPlayers.playerFlags) == 0x3);
+CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, v4.alwaysOnBits) == 0xe);
 CTR_STATIC_ASSERT(OFFSETOF(struct ChaosSettingsSaved, format) == 0x16);
 CTR_STATIC_ASSERT(sizeof(struct ChaosSettingsSaved) == 0x18);
 CTR_STATIC_ASSERT(OFFSETOF(struct MemcardExtension, chaos) == 0x10);

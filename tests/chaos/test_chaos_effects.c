@@ -3532,6 +3532,47 @@ static void TestShuffleHappens(void)
 	CTR_TEST_CHECK(s_shuffles == 1 && !s_musicRestores, "no timed restoration");
 }
 
+static void TestAlwaysOnCountdown(void)
+{
+	CTR_TEST_SECTION("the starting grid advances permanent views without moving the kart or starting timers");
+	SetupRace(CHAOS_TRIGGER_INTERVAL);
+	s_tracker.trafficLightsTimer = 1;
+	struct ChaosSettings *settings = &sdata->chaosSettings;
+	settings->alwaysOn[CHAOS_EFFECT_TILT_PANIC] = true;
+	settings->alwaysOn[CHAOS_EFFECT_HYDRAULICS] = true;
+	settings->alwaysOn[CHAOS_EFFECT_MIRROR_MIRROR] = true;
+	settings->alwaysOn[CHAOS_EFFECT_SILENT_MOVIE] = true;
+	settings->alwaysOn[CHAOS_EFFECT_CLASSIC_GTA] = true;
+	ChaosEffect_BuildExclusions(settings->alwaysOn, settings->blockedByAlwaysOn);
+	Chaos_BeginRace(&s_tracker);
+	struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[0];
+	struct Driver *driver = s_tracker.drivers[0];
+	driver->kartState = KS_NORMAL;
+	struct PushBuffer view = {0};
+	struct CameraDC *camera = &s_tracker.cameraDC[0];
+	*camera = (struct CameraDC){.driverToFollow = driver, .pushBuffer = &view};
+	struct GamepadBuffer pad = {.stickLX = 100};
+	data.trigApprox[0] = (struct TrigTable){.sin = 0, .cos = FP(1.0)};
+	sdata->chaosRuntime.botCooldownMS = 1000;
+	const int initialGap = pool->intervalRemainingMS;
+	Tick(CHAOS_TILT_PANIC_SWAY_PERIOD_MS / 4);
+	CTR_TEST_CHECK(Chaos_ApplyCameraRules(camera), "Classic GTA is visible before GO");
+	Chaos_ApplyInputRules(driver, &pad);
+	Chaos_ApplyDriver(driver, ACTION_TOUCH_GROUND);
+	Chaos_PushDriver(driver);
+	CTR_TEST_CHECK_EQ(view.rot.z, -CHAOS_TILT_PANIC_ROLL, "the camera rolls during countdown");
+	CTR_TEST_CHECK(pad.stickLX == 156 && Chaos_IsActive(CHAOS_EFFECT_SILENT_MOVIE), "personal and global rules are visible before GO");
+	CTR_TEST_CHECK(driver->velocity.x == 0 && driver->jump_TenBuffer == 0, "no lateral push or hop before GO");
+	CTR_TEST_CHECK(!Chaos_Activate(CHAOS_EFFECT_FLY_ME_TO_THE_MOON, 1000) && pool->intervalRemainingMS == initialGap &&
+	               sdata->chaosRuntime.botCooldownMS == 1000, "timed effects and cooldowns wait for GO");
+	s_tracker.trafficLightsTimer = 0;
+	Chaos_PushDriver(driver);
+	Chaos_ApplyDriver(driver, ACTION_TOUCH_GROUND);
+	CTR_TEST_CHECK_EQ(driver->velocity.x, -CHAOS_TILT_PANIC_PUSH_SPEED, "GO releases the kart without restarting the camera phase");
+	CTR_TEST_CHECK_EQ(driver->jump_TenBuffer, 1, "Hydraulics starts hopping at GO");
+	Chaos_Reset();
+}
+
 static void TestTiltPanic(void)
 {
 	CTR_TEST_SECTION("Tilt Panic sways karts and cameras without leaving speed behind");
@@ -3585,6 +3626,22 @@ static void TestTiltPanic(void)
 	CTR_TEST_CHECK_EQ(s_musicRestores, 2, "last expiry restores race music");
 	Chaos_Reset();
 	CTR_TEST_CHECK_EQ(s_musicRestores, 2, "no second restoration on reset");
+
+	CTR_TEST_SECTION("permanent Tilt Panic keeps its amplitude and shares one song until teardown");
+	SetupPersonalRacers(&world, 2, 0);
+	sdata->chaosSettings.trigger = CHAOS_TRIGGER_NONE;
+	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_TILT_PANIC] = true;
+	ChaosEffect_BuildExclusions(sdata->chaosSettings.alwaysOn, sdata->chaosSettings.blockedByAlwaysOn);
+	Chaos_BeginRace(&s_tracker);
+	CTR_TEST_CHECK_EQ(s_musicRequests, 3, "both players share a single music request");
+	Tick(CHAOS_TILT_PANIC_SWAY_PERIOD_MS * 10 + CHAOS_TILT_PANIC_SWAY_PERIOD_MS / 4);
+	for (int player = 0; player < 2; player++)
+	{
+		CTR_TEST_CHECK_EQ(Chaos_TiltPanicAmount(s_tracker.drivers[player]), FP(1.0), "permanent tilt never fades out");
+	}
+	CTR_TEST_CHECK_EQ(s_musicRestores, 2, "the track stays active beyond the timed duration");
+	Chaos_Reset();
+	CTR_TEST_CHECK_EQ(s_musicRestores, 3, "leaving the race restores the track once");
 }
 
 static void TestButterfingers(void)
@@ -5036,6 +5093,7 @@ int main(void)
 	TestWrongOrchestra();
 	TestShuffleHappens();
 	TestTiltPanic();
+	TestAlwaysOnCountdown();
 	TestVacuumCleaner();
 	TestHopInputAndCloudOwnership();
 	TestDriverApplication();

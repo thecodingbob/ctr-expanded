@@ -1151,9 +1151,9 @@ static void TestTickingIds(void)
 	const struct ChaosActivation *grounded = &pool->effects[CHAOS_EFFECT_GROUNDED];
 	CTR_TEST_CHECK(grounded->active && grounded->alwaysOn && pool->numTicking == 0, "static rules need no timer updates");
 
-	// Exercise a permanent clock without changing the selectable Always On catalogue.
-	CTR_TEST_CHECK(!ChaosEffect_CanStayOn(CHAOS_EFFECT_TOTALLY_SOBER), "wobble remains timed-only in setup");
-	Chaos_StoreActivation(pool, (struct ChaosActivation){.effect = CHAOS_EFFECT_TOTALLY_SOBER, .alwaysOn = true});
+	sdata->chaosSettings.alwaysOn[CHAOS_EFFECT_TOTALLY_SOBER] = true;
+	ChaosEffect_BuildExclusions(sdata->chaosSettings.alwaysOn, sdata->chaosSettings.blockedByAlwaysOn);
+	Chaos_BeginRace(&s_tracker);
 	const struct ChaosActivation *wobble = &pool->effects[CHAOS_EFFECT_TOTALLY_SOBER];
 	CTR_TEST_CHECK(pool->numTicking == 1 && pool->numTimed == 0, "a permanent clock uses no timed slot");
 	const ChaosEffectId timed[] = {CHAOS_EFFECT_FLY_ME_TO_THE_MOON, CHAOS_EFFECT_FAIR_MODE,
@@ -1182,6 +1182,52 @@ static void TestTickingIds(void)
 	               pool->numTimed == 0 && pool->numTicking == 1, "only the permanent clock keeps advancing");
 	Chaos_Reset();
 	CTR_TEST_CHECK(!grounded->active && !wobble->active && pool->numTicking == 0, "reset clears both kinds of permanent state");
+}
+
+static void TestHubClocks(void)
+{
+	CTR_TEST_SECTION("the hub advances permanent clocks without starting a race scheduler");
+	SetupRace(CHAOS_TRIGGER_INTERVAL);
+	s_tracker.gameMode1 = ADVENTURE_MODE | ADVENTURE_ARENA;
+	s_tracker.overlayIndex_Threads = OVERLAY_INDEX_ADV_HUB;
+	s_tracker.numPlyrCurrGame = 1;
+	struct ChaosSettings *settings = &sdata->chaosSettings;
+	settings->alwaysOn[CHAOS_EFFECT_TOTALLY_SOBER] = true;
+	settings->alwaysOn[CHAOS_EFFECT_WUMPA_TAX] = true;
+	settings->alwaysOn[CHAOS_EFFECT_SILENT_MOVIE] = true;
+	settings->alwaysOn[CHAOS_EFFECT_TILT_PANIC] = true;
+	settings->alwaysOn[CHAOS_EFFECT_BOTTOMLESS_BAG] = true;
+	ChaosEffect_BuildExclusions(settings->alwaysOn, settings->blockedByAlwaysOn);
+	Chaos_BeginRace(&s_tracker);
+	Main_BeginHubSystems(&s_tracker);
+	struct Driver *driver = s_tracker.drivers[0];
+	const struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[0];
+	CTR_TEST_CHECK(Chaos_IsActive(CHAOS_EFFECT_SILENT_MOVIE) && !Chaos_IsRunning(&s_tracker), "global rules can apply outside races");
+	CTR_TEST_CHECK(pool->effects[CHAOS_EFFECT_TILT_PANIC].active && !pool->effects[CHAOS_EFFECT_BOTTOMLESS_BAG].active,
+	               "the hub admits Tilt Panic and respects catalogue exclusions");
+	CTR_TEST_CHECK_EQ(pool->numTicking, 3, "all three permanent clocks advance");
+	data.trigApprox[0] = (struct TrigTable){.sin = 0, .cos = FP(1.0)};
+	driver->kartState = KS_NORMAL;
+	s_tracker.trafficLightsTimer = 1;
+	driver->numWumpas = 2;
+	s_tracker.gameMode1 |= PAUSE_ALL;
+	Tick(1000);
+	s_tracker.gameMode1 &= ~PAUSE_ALL;
+	Tick(CHAOS_WUMPA_DRAIN_PERIOD_MS);
+	Chaos_PushDriver(driver);
+	CTR_TEST_CHECK_EQ(driver->velocity.x, -CHAOS_TILT_PANIC_PUSH_SPEED, "hub driving is independent of the race lights");
+	Chaos_ReleaseDriver(driver);
+	s_saveCameraDriver = driver;
+	CTR_TEST_CHECK_EQ(Chaos_TiltPanicAmount(driver), 0, "Tilt Panic yields to the hub save camera");
+	s_saveCameraDriver = NULL;
+	Chaos_ApplyDriver(driver, 0);
+	CTR_TEST_CHECK_EQ(pool->effects[CHAOS_EFFECT_TOTALLY_SOBER].elapsedMS, CHAOS_WUMPA_DRAIN_PERIOD_MS, "pause freezes the steering phase");
+	CTR_TEST_CHECK_EQ(driver->numWumpas, 1, "Wumpa Tax works with fruit in the hub");
+	driver->numWumpas = 0;
+	Tick(CHAOS_WUMPA_DRAIN_PERIOD_MS * 10);
+	Chaos_ApplyDriver(driver, 0);
+	CTR_TEST_CHECK(driver->numWumpas == 0 && pool->numTimed == 0 && pool->intervalRemainingMS == 0, "no underflow or interval triggers");
+	Chaos_Reset();
 }
 
 static void TestAlwaysOn(void)
@@ -1286,6 +1332,7 @@ static void TestAlwaysOn(void)
 int main(void)
 {
 	TestAlwaysOn();
+	TestHubClocks();
 	TestTickingIds();
 	TestSessionModes();
 	TestFourPlayerHudReservations();
