@@ -139,11 +139,7 @@ void Audio_AdvHub_SwapSong(int levelID)
 	int hubMask = MusicBinding_HubMask(levelID);
 	if (sdata->audioState == AUDIO_ADV_HUB && hubMask)
 	{
-		if (Music_OnHubChange())
-		{
-			Music_Adjust(CSEQ_SONG_LEVEL, 0, &sdata->advHubSongSet, hubMask);
-		}
-		else { CseqMusic_AdvHubSwap(0, &sdata->advHubSongSet, hubMask); }
+		Music_OnHubChange(hubMask);
 	}
 }
 

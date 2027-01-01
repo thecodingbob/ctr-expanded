@@ -34,7 +34,7 @@ void Music_Shuffle(enum MusicShuffleTarget target, uint32_t random);
 void Music_PlayTemporary(uint64_t song);
 void Music_RestoreAssignment(void);
 void Music_OnRaceRestart(void);
-bool Music_OnHubChange(void);
+void Music_OnHubChange(int hubMask);
 
 /* Caller owns the prepared playback. Resume keeps the last song and bank. */
 struct MusicPlayback *MusicAssignments_Prepare(struct MusicTarget target, const struct NativeTrackRegistry *tracks,

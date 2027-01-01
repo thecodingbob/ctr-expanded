@@ -270,9 +270,21 @@ void Music_OnRaceRestart(void)
 	Music_ChangeInPlace(MUSIC_REDRAW, NULL);
 }
 
-bool Music_OnHubChange(void)
+void Music_OnHubChange(int hubMask)
 {
-	return Music_ChangeInPlace(MUSIC_REDRAW, NULL);
+	// A direct crossing keeps the same session and its live song override.
+	if (s_musicOverride.song)
+	{
+		return;
+	}
+	if (Music_ChangeInPlace(MUSIC_REDRAW, NULL))
+	{
+		Music_Adjust(CSEQ_SONG_LEVEL, 0, &sdata->advHubSongSet, hubMask);
+	}
+	else
+	{
+		CseqMusic_AdvHubSwap(0, &sdata->advHubSongSet, hubMask);
+	}
 }
 
 
