@@ -220,15 +220,15 @@ static void *LOAD_AnimateCharacterModel(struct Model *model, int baseID, int det
 	return host ? job.destination : NULL;
 }
 
-// Podium models share the driver arena, so the podium's retail files keep all of their pack.
-// The result points at the file start, like a retail file loaded by address.
-void *LOAD_ReadCustomPodiumModel(const char *path, int modelID, bool racer)
+struct Model *LOAD_ReadCustomPodiumModel(const char *path, bool racer)
 {
+	enum { NO_MODEL_ID = -1 };
 	struct Model *model = path != NULL ? LOAD_ReadCustomDriverModel(path) : NULL;
 	if (model == NULL) { return NULL; }
-	model->id = (s16)modelID;
+	// The file's pose marker is only for import. Each rank holds its own model pointer.
+	model->id = NO_MODEL_ID;
 	if (racer) { LOAD_FreezeCharacterModel(model); }
-	return (char *)model - sizeof(u32);
+	return model;
 }
 
 enum CharacterModelContext

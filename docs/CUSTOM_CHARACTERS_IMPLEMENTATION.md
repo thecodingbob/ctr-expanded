@@ -377,13 +377,16 @@ pointers and rebuilds icon textures instead of serializing OpenGL handles.
 `sdata->customPodium`, because the hub replaces the racers before the podium loads.
 `character_podium.h` resolves each rank's file for the hub's VRAM variant: the
 matching pose, the other variant, the winning pose for a missing losing pose, then
-the HI model, whose animations are replaced by its straight pose. The loader reads
-the file into the model arena and assigns the base character's dance model ID.
+the HI model, whose animations are replaced by its straight pose. The loader uses
+the captured path to load the model into the arena without consulting the library.
+Custom models use the unregistered ID (`-1`) in memory. The pose marker in the
+file stays unchanged.
 `sdata->podiumModelKind` records which model each rank actually loaded. If loading
 fails, the rank keeps its retail model and dance script.
 
-Racers with the same base share a model ID, so `CS_Thread_InitPodiumRacer` uses
-the rank to select the model and script before starting the first opcode.
+`CS_Thread_InitPodiumRacer` selects the model by rank. The instance receives the
+model pointer directly and its thread also uses `-1` for custom models. The base
+dance ID still selects the retail fallback, sound bank and winner's music.
 Custom poses use the default loop to repeat the first animation from frame zero
 through its last frame. This skips the base character's scripted pauses, rotations
 and effects. Static models stay still.

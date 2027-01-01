@@ -138,7 +138,7 @@ static void LOAD_PodiumCustomModels(const struct GameTracker *gGT, int variant, 
 		if (modelID == 0) { continue; }
 		bool pose;
 		const char *path = CustomCharacter_PodiumModelPath(rank, Podium_RankCelebrates(gGT, rank), variant, &pose);
-		models[rank] = LOAD_ReadCustomPodiumModel(path, modelID, !pose);
+		models[rank] = LOAD_ReadCustomPodiumModel(path, !pose);
 		if (models[rank] != NULL)
 		{
 			sdata->podiumModelKind[rank] = pose ? PODIUM_MODEL_CUSTOM_POSE : PODIUM_MODEL_KART;
@@ -784,6 +784,12 @@ int LOAD_TenStages(struct GameTracker *gGT, int loadingStage, struct BigHeader *
 				struct Model *m = modelPtrArr[i];
 
 				if (m == 0)
+				{
+					continue;
+				}
+
+				// Custom ranks already hold relocated models outside the retail table.
+				if (i < PODIUM_RANK_COUNT && sdata->podiumModelKind[i] != PODIUM_MODEL_RETAIL)
 				{
 					continue;
 				}

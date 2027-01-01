@@ -129,17 +129,14 @@ static void INSTANCE_RollbackThreadBirth(struct Thread *t, struct Thread *relati
 	LIST_AddFront(&gGT->JitPools.thread.free, (struct Item *)t);
 }
 
-static struct Instance *INSTANCE_BirthWithThreadInternal(s32 modelID, const char *name, s32 poolType, s32 bucket,
+static struct Instance *INSTANCE_BirthWithThreadInternal(struct Model *lookupModel, s32 modelID, const char *name, s32 poolType, s32 bucket,
                                                          void *funcThTick, s32 objSize, struct Thread *parent, bool hud)
 {
-	struct Model *lookupModel;
 	struct Model *model;
 	struct Thread *t;
 	struct Instance *inst;
 	u32 remainder;
 	register u32 sizeFlags CTR_PSX_REGISTER("$2");
-
-	lookupModel = GAME_TRACKER->modelPtr[modelID];
 
 	if (lookupModel == NULL)
 	{
@@ -191,12 +188,18 @@ static struct Instance *INSTANCE_BirthWithThreadInternal(s32 modelID, const char
 
 struct Instance *INSTANCE_BirthWithThread(s32 modelID, const char *name, s32 poolType, s32 bucket, void *funcThTick, s32 objSize, struct Thread *parent)
 {
-	return INSTANCE_BirthWithThreadInternal(modelID, name, poolType, bucket, funcThTick, objSize, parent, false);
+	return INSTANCE_BirthWithThreadInternal(GAME_TRACKER->modelPtr[modelID], modelID, name, poolType, bucket, funcThTick, objSize, parent, false);
+}
+
+struct Instance *INSTANCE_BirthWithModel(struct Model *model, const char *name, s32 poolType, s32 bucket, void *funcThTick, s32 objSize, struct Thread *parent)
+{
+	if (model == NULL) { return NULL; }
+	return INSTANCE_BirthWithThreadInternal(model, model->id, name, poolType, bucket, funcThTick, objSize, parent, false);
 }
 
 struct Instance *INSTANCE_Birth2DWithThread(s32 modelID, const char *name, s32 poolType, s32 bucket, void *funcThTick, s32 objSize, struct Thread *parent)
 {
-	return INSTANCE_BirthWithThreadInternal(modelID, name, poolType, bucket, funcThTick, objSize, parent, true);
+	return INSTANCE_BirthWithThreadInternal(GAME_TRACKER->modelPtr[modelID], modelID, name, poolType, bucket, funcThTick, objSize, parent, true);
 }
 
 

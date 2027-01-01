@@ -1557,26 +1557,6 @@ static b32 CS_Thread_ModelAnimates(const struct Model *model)
 	return false;
 }
 
-static char *CS_Thread_InitDancer(struct Instance *inst, s32 dance, int rank)
-{
-	if (rank == CS_NO_PODIUM_RANK)
-	{
-		return CS_Thread_DanceScript(dance, CS_Thread_DanceCelebrates(STATIC_CRASHDANCE + dance));
-	}
-
-	// Racers sharing a base ID can have different models and scripts.
-	struct Model *model = Podium_RankModel(rank);
-	if (model != NULL)
-	{
-		inst->model = model;
-		if (sdata->podiumModelKind[rank] != PODIUM_MODEL_RETAIL || !CS_Thread_ModelAnimates(model))
-		{
-			return CS_SCRIPT(script_default);
-		}
-	}
-	return CS_Thread_DanceScript(dance, Podium_RankCelebrates(GAME_TRACKER, rank));
-}
-
 static struct Thread *CS_Thread_Create(s32 modelID, const char *name, struct CsThreadInitData *initData, s16 yawOffset,
                                        struct Thread *parent, int podiumRank)
 {
@@ -1586,6 +1566,8 @@ static struct Thread *CS_Thread_Create(s32 modelID, const char *name, struct CsT
 	char *scriptPtr;
 	u32 bucket;
 	s32 value;
+	struct Model *rankModel = podiumRank == CS_NO_PODIUM_RANK ? NULL : Podium_RankModel(podiumRank);
+	const bool custom = rankModel != NULL && sdata->podiumModelKind[podiumRank] != PODIUM_MODEL_RETAIL;
 
 	if (modelID == NOFUNC)
 	{
@@ -1613,7 +1595,9 @@ static struct Thread *CS_Thread_Create(s32 modelID, const char *name, struct CsT
 			bucket = GHOST;
 		}
 
-		inst = INSTANCE_BirthWithThread(modelID, name, MEDIUM, bucket, CS_Thread_ThTick, sizeof(struct CutsceneObj), parent);
+		inst = rankModel != NULL
+		           ? INSTANCE_BirthWithModel(rankModel, name, MEDIUM, bucket, CS_Thread_ThTick, sizeof(struct CutsceneObj), parent)
+		           : INSTANCE_BirthWithThread(modelID, name, MEDIUM, bucket, CS_Thread_ThTick, sizeof(struct CutsceneObj), parent);
 
 		if (inst == NULL)
 		{
@@ -1655,6 +1639,10 @@ static struct Thread *CS_Thread_Create(s32 modelID, const char *name, struct CsT
 		{
 			CS_ScriptCmd_OpcodeAt(cs, CS_SCRIPT(introCutsceneOpcodes)[level - INTRO_RACE_TODAY]);
 		}
+	}
+	else if (custom || (rankModel != NULL && !CS_Thread_ModelAnimates(rankModel)))
+	{
+		CS_ScriptCmd_OpcodeAt(cs, CS_SCRIPT(script_default));
 	}
 	else
 	{
@@ -1705,7 +1693,8 @@ static struct Thread *CS_Thread_Create(s32 modelID, const char *name, struct CsT
 		}
 		else
 		{
-			CS_ScriptCmd_OpcodeAt(cs, CS_Thread_InitDancer(inst, value, podiumRank));
+			bool celebrates = podiumRank == CS_NO_PODIUM_RANK ? CS_Thread_DanceCelebrates(modelID) : Podium_RankCelebrates(GAME_TRACKER, podiumRank);
+			CS_ScriptCmd_OpcodeAt(cs, CS_Thread_DanceScript(value, celebrates));
 		}
 	}
 
