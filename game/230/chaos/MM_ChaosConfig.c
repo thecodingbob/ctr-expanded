@@ -65,6 +65,11 @@ static bool Chaos_SettingsArePersonal(void)
 	       sdata->chaosSettings.distribution == CHAOS_DISTRIBUTION_PER_PLAYER;
 }
 
+static bool Chaos_TriggerAvailable(int trigger)
+{
+	return trigger != CHAOS_TRIGGER_EXTERNAL || !Chaos_SettingsArePersonal();
+}
+
 static const struct FullScreenMenu_Row s_chaosSettings[CHAOS_SETTING_COUNT] = {
 	[CHAOS_SETTING_DURATION] = {
 		.kind = FULLSCREEN_ROW_STEP,
@@ -228,15 +233,21 @@ static int Chaos_SettingValue(enum ChaosSetting setting)
 }
 
 // Shared row operations work on ints; commit only the changed field with its stored type.
-static void Chaos_CommitSetting(enum ChaosSetting setting, int value)
+static void Chaos_CommitSetting(enum ChaosSetting setting, int value, int direction)
 {
 	struct ChaosSettings *settings = &sdata->chaosSettings;
 	void *field = (u8 *)settings + s_chaosFields[setting].offset;
 
-	// Personal rules step over External, which has no personal provider yet and sits between Interval and None.
-	if (setting == CHAOS_SETTING_TRIGGER && value == CHAOS_TRIGGER_EXTERNAL && Chaos_SettingsArePersonal())
+	if (setting == CHAOS_SETTING_TRIGGER)
 	{
-		value = settings->trigger == CHAOS_TRIGGER_NONE ? CHAOS_TRIGGER_INTERVAL : CHAOS_TRIGGER_NONE;
+		for (int skipped = 0; !Chaos_TriggerAvailable(value); skipped++)
+		{
+			if (skipped == CHAOS_TRIGGER_COUNT - 1)
+			{
+				return;
+			}
+			value = FullScreenMenu_CycleChoice(value, CHAOS_TRIGGER_COUNT, direction);
+		}
 	}
 
 	if (s_chaosFields[setting].size == sizeof(u8))
@@ -249,7 +260,7 @@ static void Chaos_CommitSetting(enum ChaosSetting setting, int value)
 	}
 
 	// A personal setup cannot keep the external trigger, which has no personal provider yet.
-	if (setting == CHAOS_SETTING_DISTRIBUTION && Chaos_SettingsArePersonal() && settings->trigger == CHAOS_TRIGGER_EXTERNAL)
+	if (setting == CHAOS_SETTING_DISTRIBUTION && !Chaos_TriggerAvailable(settings->trigger))
 	{
 		settings->trigger = CHAOS_TRIGGER_INTERVAL;
 	}
@@ -265,7 +276,7 @@ static void Chaos_ActivateSetting(enum ChaosSetting setting)
 
 	if (FullScreenMenu_RowChange(&s_chaosSettings[setting], &value, 1))
 	{
-		Chaos_CommitSetting(setting, value);
+		Chaos_CommitSetting(setting, value, 1);
 	}
 }
 
@@ -276,7 +287,7 @@ static void Chaos_AdjustSetting(enum ChaosSetting setting, u32 tapped, u32 held)
 
 	if (FullScreenMenu_RowAdjust(&s_chaosSettings[setting], &value, tapped, held))
 	{
-		Chaos_CommitSetting(setting, value);
+		Chaos_CommitSetting(setting, value, FullScreenMenu_ChoiceDirection(tapped));
 	}
 }
 
@@ -345,7 +356,7 @@ static bool Chaos_CanConfirm(void)
 			return false;
 		}
 	}
-	if (Chaos_SettingsArePersonal() && sdata->chaosSettings.trigger == CHAOS_TRIGGER_EXTERNAL)
+	if (!Chaos_TriggerAvailable(sdata->chaosSettings.trigger))
 	{
 		return false;
 	}
