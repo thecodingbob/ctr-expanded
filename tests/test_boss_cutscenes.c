@@ -472,8 +472,24 @@ static void TestAwardVoice(void)
 	CTR_TEST_CHECK(s_voice == -1 && s_stops == stops, "multiple prizes neither announce one prize nor interrupt XA");
 }
 
+static void TestPodiumLoop(void)
+{
+	CTR_TEST_SECTION("custom podium loop");
+	enum { WARTHOG_FRAME_COUNT = 16 };
+	struct CutsceneObj cs = {0};
+	cs.metadataMeta = &cs.decodedOpcode;
+	CS_ScriptCmd_OpcodeAt(&cs, CS_SCRIPT(script_default));
+	const struct CsOpcodeMeta *op = cs.metadataMeta;
+	CTR_TEST_CHECK(op->opcode == CS_OPCODE_ANIM_RANGE && op->animIndex == 0 && op->arg0.i == 0 &&
+	                   op->arg1.i >= WARTHOG_FRAME_COUNT - 1 && op->frameStart > 1,
+	               "the default script repeats the first clip from frame zero through Warthog's last frame");
+	CS_ScriptCmd_OpcodeNext(&cs);
+	CTR_TEST_CHECK(op->opcode == CS_OPCODE_GOTO, "the loop branches after the repeated animation");
+}
+
 int main(void)
 {
+	TestPodiumLoop();
 	TestModesAndPrompt();
 	TestAllAutomaticSkips();
 	TestPodiumExitRequestsLoadOnce();

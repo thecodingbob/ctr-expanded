@@ -1,5 +1,6 @@
 #include "../RenderLevel/ProjectedEffects.h"
 #include <common.h>
+#include <game/Podium.h>
 #include <game/adventure-rules/AdventureSession.h>
 #include <ctr_gte_transfer.h>
 
@@ -737,7 +738,7 @@ afterCameraAndSkipChecks:
 			}
 			else
 			{
-				nextFrameTime = opcodeMeta->arg1.i << CS_FRAME32_SHIFT;
+				nextFrameTime = CS_Instance_SafeCheckAnimFrame(instance, animIndex, lodIndexState, opcodeMeta->arg1.i) << CS_FRAME32_SHIFT;
 				animFrame32 -= elapsedTimeRemaining;
 				if (animFrame32 < nextFrameTime)
 				{
@@ -1556,14 +1557,17 @@ static b32 CS_Thread_ModelAnimates(const struct Model *model)
 	return false;
 }
 
-void CS_Thread_SetPodiumModel(struct Thread *t, struct Model *model, b32 celebrates)
+void CS_Thread_SetPodiumModel(struct Thread *t, int rank)
 {
+	struct Model *model = Podium_RankModel(rank);
 	if (t == NULL || t->inst == NULL || model == NULL) { return; }
+	const bool celebrates = Podium_RankCelebrates(GAME_TRACKER, rank);
 	struct CutsceneObj *cs = t->object;
 	s32 modelID = t->inst->model->id;
 	u32 dance = (u32)(modelID - STATIC_CRASHDANCE);
 	t->inst->model = model;
-	if (!CS_Thread_ModelAnimates(model))
+	// Custom poses loop their own first clip without the base racer's scripted pauses and effects.
+	if (sdata->podiumModelKind[rank] != PODIUM_MODEL_RETAIL || !CS_Thread_ModelAnimates(model))
 	{
 		CS_ScriptCmd_OpcodeAt(cs, CS_SCRIPT(script_default));
 	}

@@ -1328,7 +1328,7 @@ void CS_Thread_ThTick(struct Thread *t);
 struct Thread *CS_Thread_Init(s32 modelID, const char *name, struct CsThreadInitData *initData, s16 yawOffset, struct Thread *parent);
 // Gives a podium rank its own model, which may share its ID with another rank's. A model
 // without animations stands still; the dance follows the rank rather than the shared ID.
-void CS_Thread_SetPodiumModel(struct Thread *t, struct Model *model, b32 celebrates);
+void CS_Thread_SetPodiumModel(struct Thread *t, int rank);
 void CS_Podium_Prize_ThDestroy(struct Thread *t);
 void CS_Podium_Prize_Spin(struct Instance *inst, struct Prize *prize);
 void CS_Podium_Prize_ThTick1(struct Thread *th);

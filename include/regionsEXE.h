@@ -4065,8 +4065,8 @@ struct sData
 	struct CustomCharacterSelection customCharactersBackup[LOAD_CHARACTER_ID_COUNT];
 	// Custom selections standing on the podium, by rank.
 	struct CustomCharacterSelection customPodium[PODIUM_RANK_COUNT];
-	// Ranks whose loaded podium model is the HI racer model standing in for a pose.
-	bool customPodiumShowsKart[PODIUM_RANK_COUNT];
+	// Actual loaded model by rank, including retail fallback (enum PodiumModelKind).
+	u8 podiumModelKind[PODIUM_RANK_COUNT];
 	struct CustomCharacterAdventureSelection customCharacterAdventure;
 	struct CustomCharacterAdventureSelection customCharacterAdventureSaved[MEMCARD_ADV_PROFILE_COUNT];
 	// Custom character identities of the retail tracks' records, parallel to their

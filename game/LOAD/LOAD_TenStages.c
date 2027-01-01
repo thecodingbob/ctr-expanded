@@ -134,12 +134,15 @@ static void LOAD_PodiumCustomModels(const struct GameTracker *gGT, int variant, 
 	for (int rank = 0; rank < PODIUM_RANK_COUNT; rank++)
 	{
 		int modelID = Podium_RankModelID(gGT, rank);
-		sdata->customPodiumShowsKart[rank] = false;
+		sdata->podiumModelKind[rank] = PODIUM_MODEL_RETAIL;
 		if (modelID == 0) { continue; }
 		bool pose;
 		const char *path = CustomCharacter_PodiumModelPath(rank, Podium_RankCelebrates(gGT, rank), variant, &pose);
 		models[rank] = LOAD_ReadCustomPodiumModel(path, modelID, !pose);
-		sdata->customPodiumShowsKart[rank] = models[rank] != NULL && !pose;
+		if (models[rank] != NULL)
+		{
+			sdata->podiumModelKind[rank] = pose ? PODIUM_MODEL_CUSTOM_POSE : PODIUM_MODEL_KART;
+		}
 	}
 }
 

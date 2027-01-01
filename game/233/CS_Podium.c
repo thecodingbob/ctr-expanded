@@ -795,8 +795,8 @@ static void CS_Podium_Racer_Init(int rank, const char *name, struct CsThreadInit
 	struct GameTracker *gGT = GAME_TRACKER;
 	int modelID = Podium_RankModelID(gGT, rank);
 	struct Thread *t = CS_Thread_Init(modelID, name, init, yawOffset, 0);
-	CS_Thread_SetPodiumModel(t, Podium_RankModel(rank), Podium_RankCelebrates(gGT, rank));
-	if (t != NULL && sdata->customPodiumShowsKart[rank])
+	CS_Thread_SetPodiumModel(t, rank);
+	if (t != NULL && sdata->podiumModelKind[rank] == PODIUM_MODEL_KART)
 	{
 		bool custom = sdata->customPodium[rank].identity[0] != '\0';
 		bool wheels = custom ? sdata->customPodium[rank].wheels : modelID - STATIC_CRASHDANCE != NITROS_OXIDE;

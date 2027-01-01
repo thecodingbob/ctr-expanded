@@ -377,18 +377,19 @@ pointers and rebuilds icon textures instead of serializing OpenGL handles.
 `sdata->customPodium`, because the hub replaces the racers before the podium loads.
 `character_podium.h` resolves each rank's file for the hub's VRAM variant: the
 matching pose, the other variant, the winning pose for a missing losing pose, then
-the HI model, whose animations are replaced by its straight pose. The podium load
-stage reads the file into the swapped hub pack, reserving room for the retail podium
-files still to be queued, and gives it the dance model ID the cutscene scripts use;
-a rank whose file does not fit keeps its retail dance.
+the HI model, whose animations are replaced by its straight pose. The loader reads
+the file into the model arena and assigns the base character's dance model ID.
+`sdata->podiumModelKind` records which model each rank actually loaded. If loading
+fails, the rank keeps its retail model and dance script.
 
 Racers with the same base share a model ID, so `CS_Podium_FullScene_Init` hands each
-rank its own model through `CS_Thread_SetPodiumModel`, which also picks the dance by
-position and gives a model without animations the default script, so it stands
-still. `CS_Podium_UpdateRankVisibility` likewise matches ranks by model when hiding
-the top two during the camera pan. Only drivers draw wheels, so each rank recorded
-in `sdata->customPodiumShowsKart` as showing the HI model gets a tire stand-in
-thread with the base's wheel size; `DrawTires_SetStandIns` hands the list to
+rank its own model through `CS_Thread_SetPodiumModel`. Custom poses use the default
+loop to repeat the first animation from frame zero through its last frame. This
+skips the base character's scripted pauses, rotations and effects. Static models
+stay still. `CS_Podium_UpdateRankVisibility` likewise matches ranks by model when
+hiding the top two during the camera pan. Only drivers draw wheels, so each rank
+showing the HI model gets a tire stand-in thread with the base's wheel size.
+`DrawTires_SetStandIns` hands the list to
 `RenderAllTires` until the podium ends or the level initializes.
 
 ## Content management

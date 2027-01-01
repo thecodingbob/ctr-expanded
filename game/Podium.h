@@ -14,6 +14,13 @@ enum PodiumRank
 	PODIUM_RANK_COUNT,
 };
 
+enum PodiumModelKind
+{
+	PODIUM_MODEL_RETAIL,
+	PODIUM_MODEL_KART,
+	PODIUM_MODEL_CUSTOM_POSE,
+};
+
 // The winner always celebrates. A co-op team that won the round shares the winner's
 // celebration with the racer on the second step.
 bool Podium_RankCelebrates(const struct GameTracker *gGT, int rank);
