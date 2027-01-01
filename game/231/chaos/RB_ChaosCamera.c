@@ -96,11 +96,11 @@ static const struct Driver *Chaos_TopDownDriver(const struct PushBuffer *pushBuf
 		return NULL;
 	}
 	const struct Driver *driver = camera->driverToFollow;
-	if (!raceView && AH_SaveObj_IsCameraActive(driver))
+	if (!Chaos_HasEffectForDriver(CHAOS_EFFECT_CLASSIC_GTA, driver) || (driver->actionsFlagSet & ACTION_BOT) != 0)
 	{
 		return NULL;
 	}
-	return Chaos_HasEffectForDriver(CHAOS_EFFECT_CLASSIC_GTA, driver) && (driver->actionsFlagSet & ACTION_BOT) == 0 ? driver : NULL;
+	return !raceView && AH_SaveObj_IsCameraActive(driver) ? NULL : driver;
 }
 
 // Returns whether the view moved overhead, which changes what the camera must see.
