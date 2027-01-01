@@ -382,11 +382,12 @@ the file into the model arena and assigns the base character's dance model ID.
 `sdata->podiumModelKind` records which model each rank actually loaded. If loading
 fails, the rank keeps its retail model and dance script.
 
-Racers with the same base share a model ID, so `CS_Podium_FullScene_Init` hands each
-rank its own model through `CS_Thread_SetPodiumModel`. Custom poses use the default
-loop to repeat the first animation from frame zero through its last frame. This
-skips the base character's scripted pauses, rotations and effects. Static models
-stay still. `CS_Podium_UpdateRankVisibility` likewise matches ranks by model when
+Racers with the same base share a model ID, so `CS_Thread_InitPodiumRacer` uses
+the rank to select the model and script before starting the first opcode.
+Custom poses use the default loop to repeat the first animation from frame zero
+through its last frame. This skips the base character's scripted pauses, rotations
+and effects. Static models stay still.
+`CS_Podium_UpdateRankVisibility` likewise matches ranks by model when
 hiding the top two during the camera pan. Only drivers draw wheels, so each rank
 showing the HI model gets a tire stand-in thread with the base's wheel size.
 `DrawTires_SetStandIns` hands the list to
