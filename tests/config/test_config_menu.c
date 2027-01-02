@@ -124,6 +124,7 @@ const char *LANG_GetString(s32 index)
 	if (s_recordProfileLabels && index == LNG_CANCEL) { s_profileCancelLabels++; }
 	switch (index)
 	{
+	case LNG_EXPANDED_CHARACTERS_ROTATE_HINT: return "Rotate";
 	case LNG_CANCEL: return "Cancel";
 	case LNG_EXPANDED_ROM_MISSING: return "Missing";
 	case LNG_EXPANDED_TRACKS_REFRESH_SUMMARY: return "TRACKS: {tracks}  REJECTED: {rejected}";
@@ -602,9 +603,11 @@ struct Model *LOAD_GetCharacterModelCandidate(int baseID, const char *path, cons
 int NativeCharacterModel_AnimationCount(const char *path) { (void)path; return 0; }
 void LOAD_ReleaseCharacterModelCandidate(void) {}
 void MM_Characters_ClosePreview(void) {}
-void MM_Characters_DrawPreview(const RECT *window, struct Model *model, bool wheels, int animation)
+static int s_previewRotation;
+void MM_Characters_DrawPreview(const RECT *window, struct Model *model, bool wheels, int animation, int rotation)
 {
 	(void)window; (void)model; (void)wheels; (void)animation;
+	s_previewRotation = rotation;
 }
 void RECTMENU_DrawPolyGT4(struct Icon *icon, s32 x, s32 y, struct PrimMem *prims, u32 *ot,
                          Color a, Color b, Color c, Color d, u8 blend, s16 scale)
@@ -2830,22 +2833,52 @@ static void TestSharedCharacterModelMenu(void)
 	snprintf(entry->base, sizeof(entry->base), "polar");
 	snprintf(entry->directory, sizeof(entry->directory), "prepared/character");
 	s_modelChoices = 2;
+	struct GamepadBuffer *pad = &GAMEPADS->gamepad[0];
+	pad->stickRX = 128;
+	pad->buttonsHeldCurrFrame = 0;
 	const struct CharacterModelMenuSave save = {TestModelSave, TestAnimationSave, NULL};
 	CTR_TEST_CHECK(MM_CharacterModels_Open(&menu, entry, CHARACTER_MODEL_MENU_MODELS),
 	               "the shared model menu scans the staged package independently of the installed library");
 	MM_CharacterModels_Update(&menu, entry, BTN_RIGHT, &save);
+	CTR_TEST_CHECK(menu.rotation == 0, "neutral input leaves the model still");
+	pad->stickRX = 255;
+	MM_CharacterModels_Update(&menu, entry, 0, &save);
+	uint16_t turned = menu.rotation;
+	CTR_TEST_CHECK(turned > 0, "right stick turns the preview");
+	pad->stickRX = 128;
 	CTR_TEST_CHECK(strstr(entry->models[NATIVE_CHARACTER_MODEL_HI], "models/hi.ctr") != NULL, "right from fallback selects the first available model");
 	MM_CharacterModels_Update(&menu, entry, BTN_DOWN, &save);
 	MM_CharacterModels_Update(&menu, entry, BTN_RIGHT, &save);
 	CTR_TEST_CHECK(strcmp(entry->models[NATIVE_CHARACTER_MODEL_HI], entry->models[NATIVE_CHARACTER_MODEL_MED]) == 0, "the same available model can be selected independently for MED");
 	MM_CharacterModels_Update(&menu, entry, BTN_LEFT, &save);
 	CTR_TEST_CHECK(entry->models[NATIVE_CHARACTER_MODEL_HI][0] != '\0' && entry->models[NATIVE_CHARACTER_MODEL_MED][0] == '\0', "changing MED to fallback preserves HI");
+	CTR_TEST_CHECK(menu.rotation == turned, "release and model changes preserve the angle");
+	pad->buttonsHeldCurrFrame = BTN_L1;
+	MM_CharacterModels_Update(&menu, entry, 0, &save);
+	CTR_TEST_CHECK(menu.rotation < turned, "held left shoulder rotates without a tap");
+	pad->buttonsHeldCurrFrame = BTN_R1;
+	MM_CharacterModels_Update(&menu, entry, 0, &save);
+	pad->buttonsHeldCurrFrame = 0;
+	CTR_TEST_CHECK(menu.rotation == turned, "opposite shoulder restores the angle");
+	MM_CharacterModels_Update(&menu, entry, 0, &save);
 	int prepares = s_modelPrepares;
 	MM_CharacterModels_Draw(&menu, entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(!strcmp(s_lastPrompt, "Rotate"), "the footer shows rotation controls");
+	menu.message = "Save failed";
+	MM_CharacterModels_Draw(&menu, entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(!strcmp(s_lastPrompt, menu.message), "save errors take precedence over rotation controls");
+	CTR_TEST_CHECK(s_previewRotation == turned, "drawing uses the angle prepared during input");
 	CTR_TEST_CHECK(s_modelPrepares == prepares, "drawing uses the preview prepared during input and performs no model discovery or loading");
 	CTR_TEST_CHECK(!MM_CharacterModels_Update(&menu, entry, BTN_TRIANGLE, &save) && menu.models == NULL,
 	               "back releases shared model and viewport resources");
 	CTR_TEST_CHECK(MM_CharacterModels_Open(&menu, entry, CHARACTER_MODEL_MENU_ANIMATIONS), "the animation page opens over the same package");
+	CTR_TEST_CHECK(menu.rotation == 0, "reopening resets the preview angle");
+	pad->stickRX = 0;
+	MM_CharacterModels_Update(&menu, entry, 0, &save);
+	pad->stickRX = 255;
+	MM_CharacterModels_Update(&menu, entry, 0, &save);
+	pad->stickRX = 128;
+	CTR_TEST_CHECK(menu.rotation == 0, "opposite stick inputs cancel across angle wraparound");
 	MM_CharacterModels_Update(&menu, entry, BTN_RIGHT, &save);
 	CTR_TEST_CHECK(entry->animations[NATIVE_CHARACTER_ANIMATION_TURN] == NATIVE_CHARACTER_SOURCE_FALLBACK,
 	               "a model without its own frames steps from off to fallback, skipping custom");

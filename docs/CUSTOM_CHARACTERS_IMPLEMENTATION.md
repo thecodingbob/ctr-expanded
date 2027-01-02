@@ -428,6 +428,11 @@ library and policy operations; it does not decide eligibility, persistence or
 fallbacks. Grouped lists keep complete items visible and highlight the whole item;
 the character list reserves the portrait height plus five pixels per item.
 
+In both installed character editing and import review, move the right stick
+horizontally or hold L1/R1 (left/right Shift by default) to turn the Models
+and Animations previews. Releasing the controls holds the current view across
+row and model changes. Reopening the page restores the starting angle.
+
 The Models page moves its frame up with `FullScreenMenu_SetCenterY` and shows
 the highlighted detail through `MM_Characters_DrawPreview`, which presents a model
 like a 1P selection window in the second viewport (the title scene only draws in

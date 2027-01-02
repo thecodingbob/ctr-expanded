@@ -1063,7 +1063,7 @@ void MM_Characters_Pick(struct CharacterReference current, MM_CharacterPicked pi
 void MM_Characters_HideDrivers(void);
 // Racer models show their wheels; podium poses have no kart to put them on.
 // animation plays one racing animation; -1 shows the straight pose.
-void MM_Characters_DrawPreview(const RECT *window, struct Model *model, bool wheels, int animation);
+void MM_Characters_DrawPreview(const RECT *window, struct Model *model, bool wheels, int animation, int rotation);
 void MM_Characters_ClosePreview(void);
 b32 MM_Characters_PreviewActive(void);
 void MM_Characters_MenuProc(struct RectMenu *unused);

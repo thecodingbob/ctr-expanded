@@ -1006,7 +1006,6 @@ enum { MM_CHARACTER_PREVIEW_PLAYER = 1 };
 static struct
 {
 	bool active;
-	u16 angle;
 	RECT rect;
 	int distanceToScreenCurr;
 	int distanceToScreenPrev;
@@ -1054,7 +1053,6 @@ void MM_Characters_ClosePreview(void)
 static void MM_Characters_OpenPreview(struct GameTracker *gGT, struct PushBuffer *pb, struct Instance *inst)
 {
 	s_characterPreview.active = true;
-	s_characterPreview.angle = MM_CHARACTER_SELECT_ANGLE_OFFSET;
 	s_characterPreview.playing = -1;
 	s_characterPreview.clock = 0;
 	s_characterPreview.rect = pb->rect;
@@ -1103,7 +1101,7 @@ static void MM_Characters_PlayPreview(struct Instance *inst, int animation)
 	inst->animFrame = (s16)frame;
 }
 
-void MM_Characters_DrawPreview(const RECT *window, struct Model *model, bool wheels, int animation)
+void MM_Characters_DrawPreview(const RECT *window, struct Model *model, bool wheels, int animation, int rotation)
 {
 	enum { PREVIEW_PLAYER = MM_CHARACTER_PREVIEW_PLAYER };
 	struct GameTracker *gGT = GAME_TRACKER;
@@ -1114,10 +1112,10 @@ void MM_Characters_DrawPreview(const RECT *window, struct Model *model, bool whe
 	SVec3 position = {MM_CHARACTER_SELECT_DRIVER_POS.x,
 	                  MM_CHARACTER_SELECT_LAYOUT_DRIVER_POS_Y[MM_CHARACTER_SELECT_LAYOUT_1P],
 	                  MM_CHARACTER_SELECT_LAYOUT_DRIVER_POS_Z[MM_CHARACTER_SELECT_LAYOUT_1P]};
-	SVec3 rot = {MM_CHARACTER_SELECT_DRIVER_ROT.x, (s16)(MM_CHARACTER_SELECT_DRIVER_ROT.y + s_characterPreview.angle), MM_CHARACTER_SELECT_DRIVER_ROT.z};
+	SVec3 rot = MM_CHARACTER_SELECT_DRIVER_ROT;
+	rot.y += MM_CHARACTER_SELECT_ANGLE_OFFSET + rotation;
 	MenuModelPreview_Present(PREVIEW_PLAYER, window, model, wheels, &position, &rot, MM_CHARACTER_SELECT_DISTANCE_TO_SCREEN, true);
 	MM_Characters_PlayPreview(inst, animation);
-	s_characterPreview.angle += MM_CHARACTER_SELECT_SPIN_STEP;
 
 	Color color;
 	MM_Characters_AnimateColors((u8 *)&color, 0, 1);

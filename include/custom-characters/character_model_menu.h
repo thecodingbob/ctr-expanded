@@ -24,6 +24,7 @@ struct CharacterModelMenu
 	const char *message;
 	struct Model *preview;
 	int previewBase;
+	uint16_t rotation;
 	bool previewWheels;
 	// The animation the preview plays, or -1 for the straight pose.
 	int previewAnimation;
