@@ -5,7 +5,7 @@ on the same computer.
 
 ## Setup
 
-1. In LiveSplit, load or create splits with 21 segments: 16 trophy races, the
+1. For a standard Adventure, use **Edit Splits** in LiveSplit to create 21 segments for the 16 trophy races, the
    four hub bosses and N. Oxide.
 2. Right-click LiveSplit and choose **Control > Start TCP Server**. Keep the
    default port, `16834`.
@@ -23,9 +23,13 @@ disconnection are not sent later.
 - **Split:** on crossing the line first in a trophy or boss race, once per race.
   The order does not matter to Expanded, so put your segments in the order you
   race. A lost race does not split.
-- **Finish:** on beating N. Oxide.
+- **Finish:** on winning the race from N. Oxide's garage.
 - **Reset:** on returning to the main menu before the end, or on loading a save or
   a quick state.
+
+In custom Adventures, prepare your segments for the route you plan to take.
+Splits follow the trophy portals and boss garages even when they share a track
+or the boss characters change. LiveSplit stops after the last configured segment.
 
 Expanded sends real time without loading as LiveSplit's **Game Time**. LiveSplit's own
 **Real Time** includes loading. Choose which one to show with **Compare Against** in

@@ -15,6 +15,11 @@ static int connectionDelay;
 static char sent[LOG_CAPACITY]; // every command but the running time
 static char lastTime[LIVESPLIT_COMMAND_SIZE];
 static uint64_t now;
+static int enteredPad;
+
+int AdventureSession_PadOfLevel(int level) { return enteredPad >= 0 ? enteredPad : level; }
+int AdventureSession_PadEvent(int kind, int pad) { return kind == ADV_EVENT_TROPHY_RACE ? pad : -1; }
+int AdventureSession_BossEventByID(int bossID) { return NITRO_COURT + bossID; }
 
 int NativeReplayScheduler_IsPlayback(void) { return 0; }
 void Platform_Log(const char *fmt, ...) { (void)fmt; }
@@ -93,6 +98,7 @@ static void PrepareRun(void)
 	game.drivers[0] = &driver;
 	game.numPlyrCurrGame = 1;
 	connected = false;
+	enteredPad = -1;
 	connectionDelay = 1;
 	sent[0] = '\0';
 	lastTime[0] = '\0';
@@ -187,6 +193,7 @@ static void TestEnd(void)
 	Finish(0);
 	CTR_TEST_CHECK(s_run.active, "the trophy race on Oxide Station does not end the run");
 	sent[0] = '\0';
+	game.bossID = ADV_BOSS_ID_OXIDE;
 	Enter(OXIDE_STATION, ADVENTURE_BOSS);
 	Finish(0);
 	CTR_TEST_CHECK(Sent("split;") && !s_run.active, "beating Oxide ends the run");
@@ -194,6 +201,28 @@ static void TestEnd(void)
 	CTR_TEST_CHECK(Sent(START_COMMANDS), "a second run starts without restarting the game");
 	Enter(MAIN_MENU_LEVEL, 0);
 	CTR_TEST_CHECK(Sent("reset;") && !s_run.active, "leaving for the menu resets");
+}
+
+static void TestCustomEvents(void)
+{
+	CTR_TEST_SECTION("custom Adventure events");
+	NewRun();
+	sent[0] = '\0';
+	enteredPad = CRASH_COVE;
+	Enter(ROO_TUBES, 0);
+	Finish(0);
+	enteredPad = ROO_TUBES;
+	Enter(ROO_TUBES, 0);
+	Finish(0);
+	CTR_TEST_CHECK(Sent("split;split;"), "two portals on the same track split separately");
+	game.bossID = ADV_BOSS_ID_CITADEL_CITY;
+	Enter(OXIDE_STATION, ADVENTURE_BOSS);
+	Finish(0);
+	CTR_TEST_CHECK(Sent("split;") && s_run.active, "a hub garage on Oxide Station is not the finish");
+	game.bossID = ADV_BOSS_ID_OXIDE;
+	Enter(ROO_TUBES, ADVENTURE_BOSS);
+	Finish(0);
+	CTR_TEST_CHECK(Sent("split;") && !s_run.active, "the Oxide garage ends the run on another track");
 }
 
 static void TestLoads(void)
@@ -222,6 +251,7 @@ int main(void)
 	TestClock();
 	TestSplits();
 	TestEnd();
+	TestCustomEvents();
 	TestLoads();
 	return CtrTest_Summary();
 }

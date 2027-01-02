@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/adventure-rules/AdventureSession.h>
 #include <platform/config/native_config.h>
 #include <platform/livesplit/native_livesplit.h>
 #include <platform/livesplit/native_livesplit_client.h>
@@ -24,8 +25,7 @@ static struct
 	bool active;
 	bool wasLoading;
 	bool stateLoaded; // no run starts from a quick state
-	// Races won this run. A track counts once as a trophy race and once as a boss race.
-	bool won[NITRO_COURT][2];
+	bool won[ADV_RULES_MAX_EVENTS];
 	int splits;
 	uint64_t previousMS;
 	uint64_t runMS; // real time without loading
@@ -80,27 +80,33 @@ static void LiveSplit_Start(uint64_t nowMS)
 }
 
 // A first win of a trophy or boss race splits, in whatever order they are run.
-static bool LiveSplit_IsNewWin(const struct GameTracker *gGT, bool isBoss)
+static bool LiveSplit_IsWin(const struct GameTracker *gGT)
 {
 	const u32 otherEvents = RELIC_RACE | CRYSTAL_CHALLENGE | ADVENTURE_CUP | START_OF_RACE;
 	const struct Driver *driver = gGT->drivers[0];
 	return (gGT->gameMode1 & ADVENTURE_MODE) != 0 && (gGT->gameMode1 & otherEvents) == 0 &&
-	       (gGT->gameMode2 & TOKEN_RACE) == 0 && gGT->levelID >= 0 && gGT->levelID < NITRO_COURT && driver != NULL && (driver->actionsFlagSet & ACTION_RACE_FINISHED) != 0 &&
-	       driver->driverRank == 0 && !s_run.won[gGT->levelID][isBoss];
+	       (gGT->gameMode2 & TOKEN_RACE) == 0 && gGT->levelID >= 0 && gGT->levelID < NITRO_COURT &&
+	       driver != NULL && (driver->actionsFlagSet & ACTION_RACE_FINISHED) != 0 && driver->driverRank == 0;
 }
 
 static void LiveSplit_UpdateRun(const struct GameTracker *gGT)
 {
-	const bool isBoss = ((u32)gGT->gameMode1 & ADVENTURE_BOSS) != 0;
-	if (!LiveSplit_IsNewWin(gGT, isBoss))
+	if (!LiveSplit_IsWin(gGT))
 	{
 		return;
 	}
-	s_run.won[gGT->levelID][isBoss] = true;
+	const bool isBoss = (gGT->gameMode1 & ADVENTURE_BOSS) != 0;
+	const int event = isBoss ? AdventureSession_BossEventByID(gGT->bossID)
+	                         : AdventureSession_PadEvent(ADV_EVENT_TROPHY_RACE, AdventureSession_PadOfLevel(gGT->levelID));
+	if (event < 0 || event >= ADV_RULES_MAX_EVENTS || s_run.won[event])
+	{
+		return;
+	}
+	s_run.won[event] = true;
 	s_run.splits++;
 	LiveSplit_SendTime();
 	NativeLiveSplitClient_Send("split");
-	s_run.active = !(isBoss && gGT->levelID == OXIDE_STATION);
+	s_run.active = !isBoss || (gGT->bossID != ADV_BOSS_ID_OXIDE && gGT->bossID != ADV_BOSS_ID_OXIDE_FINAL);
 	LiveSplit_LogRun(s_run.active ? "split" : "run finished");
 }
 
