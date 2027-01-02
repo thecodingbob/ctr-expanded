@@ -34,8 +34,9 @@ job and transaction shared with tracks and the shared menu helpers are in the
 The optional `[character]` key `exhausts` stores the complete outlet list in
 one value (see the [package format](features/CUSTOM_CHARACTERS.md#exhausts)).
 Selection copies it by value. On successful load, the driver model cache
-prepares local rotations once. Smoke and flames look up the current model,
-so a Chaos swap also changes the outlets. The turbo thread keeps its first
+prepares local rotations once. Each driver stores the slot of the model's
+exhaust layout. Birth, ghost resets and Chaos model changes bind the slot
+so smoke and flames can read it directly. The turbo thread keeps its first
 instance hidden for a zero-outlet layout and releases additional instances
 when the layout shrinks. If allocation fails, only admitted flames are drawn.
 

@@ -30,17 +30,32 @@ static inline void VehExhaust_Prepare(struct VehExhaustLayout *layout, const str
 	}
 }
 
-// The model cache is packed in load order. Retail fallbacks and model swaps
-// follow the actual instance, even during a boost.
-static inline const struct VehExhaustLayout *VehExhaust_Layout(const struct Model *model)
+// Bind once per model assignment. The slot survives checkpoint relocation
+// and is independent of the driver's character ID and the selected skin.
+static inline void VehExhaust_Bind(struct Driver *driver)
 {
+	const struct Model *model = driver->instSelf->model;
+	driver->exhaustModelSlot = -1;
 	for (size_t i = 0; i < len(sdata->customDriverModels); i++)
 	{
 		const struct CustomCharacterModelCache *cache = &sdata->customDriverModels[i];
 		if (!cache->attempted) { break; }
-		if (cache->model == model && cache->hasExhaustLayout) { return &cache->exhausts; }
+		if (cache->model == model)
+		{
+			if (cache->hasExhaustLayout) { driver->exhaustModelSlot = (s16)(i + 1); }
+			break;
+		}
 	}
-	return NULL;
+}
+
+static inline const struct VehExhaustLayout *VehExhaust_Layout(struct Driver *driver)
+{
+	// Earlier version-26 snapshots have zeroes in this former padding.
+	if (!driver->exhaustModelSlot) { VehExhaust_Bind(driver); }
+	const unsigned slot = (unsigned)(driver->exhaustModelSlot - 1);
+	if (slot >= len(sdata->customDriverModels)) { return NULL; }
+	const struct CustomCharacterModelCache *cache = &sdata->customDriverModels[slot];
+	return cache->model == driver->instSelf->model ? &cache->exhausts : NULL;
 }
 
 static inline int VehExhaust_Count(const struct VehExhaustLayout *layout)

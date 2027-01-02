@@ -98,7 +98,7 @@ static void VehTurbo_UpdateFlames(struct Thread *thread)
 {
 	struct Turbo *turbo = thread->object;
 	struct Instance *kart = turbo->driver->instSelf;
-	const struct VehExhaustLayout *layout = VehExhaust_Layout(kart->model);
+	const struct VehExhaustLayout *layout = VehExhaust_Layout(turbo->driver);
 	const int count = VehExhaust_Count(layout);
 	if (count != turbo->requestedFlames)
 	{

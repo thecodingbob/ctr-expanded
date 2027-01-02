@@ -655,12 +655,16 @@ static void TestIdentityCrisis(void)
 	data.metaPhys[0] = (struct MetaPhys){.offset = SPEED_CLASS_STAT_OFFSET, .size = 2, .value = {10000, 12000, 14000, 8000}};
 	g_config.speedMultiplier = 100;
 	struct Model originalModels[2] = {0};
+	struct CustomCharacterModelCache *original = &sdata->customDriverModels[0];
+	*original = (struct CustomCharacterModelCache){.model = &originalModels[0], .attempted = true, .hasExhaustLayout = true};
 	struct Instance instances[2] = {{.model = &originalModels[0], .animFrame = 100}, {.model = &originalModels[1]}};
 	struct Driver human = {
 		.driverID = 0, .instSelf = &instances[0], .heldItemID = HELD_ITEM_POTION,
 		.reserves = 500, .speed = 10000, .posCurr = {10, 20, 30}, .kartState = KS_SPINNING,
 	};
 	struct Driver partner = {.driverID = 1, .instSelf = &instances[1]};
+	VehExhaust_Bind(&human);
+	CTR_TEST_CHECK(VehExhaust_Layout(&human) == &original->exhausts, "the initial model binds its custom exhausts");
 	struct Driver bot = {.driverID = 2, .actionsFlagSet = ACTION_BOT};
 	s_tracker.drivers[0] = &human;
 	s_tracker.drivers[1] = &partner;
@@ -686,6 +690,7 @@ static void TestIdentityCrisis(void)
 		CTR_TEST_CHECK(data.characterIDs[1] != character && data.characterIDs[1] != beforePartner && data.characterIDs[1] != NITROS_OXIDE,
 		               "the partner excludes their current character, the transformed human and bots");
 		CTR_TEST_CHECK(instances[0].model == sdata->chaosCharacterModels[character], "the existing instance uses the selected character model");
+		CTR_TEST_CHECK(human.exhaustModelSlot < 0 && !VehExhaust_Layout(&human), "a retail transformation clears the custom exhaust binding");
 		CTR_TEST_CHECK_EQ(human.const_Speed_ClassStat, data.metaPhys[0].value[engine], "the selected character supplies the driving class");
 		CTR_TEST_CHECK_EQ(s_engineStopped[0], (u32)(EngineClass_AudioClass(previousClass) * 4), "transformation stops the live class engine");
 		CTR_TEST_CHECK_EQ(s_engineStarted[0], (u32)(engine * 4), "transformation starts the selected character engine");
@@ -739,6 +744,8 @@ static void TestIdentityCrisis(void)
 	CTR_TEST_CHECK(data.characterIDs[0] == CRASH_BANDICOOT && data.characterIDs[1] == COCO_BANDICOOT &&
 	               instances[0].model == &originalModels[0] && instances[1].model == &originalModels[1],
 	               "race teardown restores both original identities, including finished humans");
+	CTR_TEST_CHECK(VehExhaust_Layout(&human) == &original->exhausts, "restoring the original identity rebinds its custom exhausts");
+	*original = (struct CustomCharacterModelCache){0};
 	CTR_TEST_CHECK_EQ(s_engineStarted[0], (u32)(data.MetaDataCharacters[CRASH_BANDICOOT].engineID * 4),
 	                  "race teardown restores the original character engine after mixed class changes");
 }

@@ -288,7 +288,7 @@ void VehFire_Increment(struct Driver *driverArg, int reservesArg, u32 typeArg, i
 			turboInst1->thread->funcThDestroy = VehTurbo_ThDestroy;
 
 			turboInst1->flags |= VehTurbo_FlameFlags();
-			VehTurbo_AddFlames(turboInst1->thread, VehExhaust_Count(VehExhaust_Layout(driver->instSelf->model)));
+			VehTurbo_AddFlames(turboInst1->thread, VehExhaust_Count(VehExhaust_Layout(driver)));
 
 			// Powerslide flames disappear quickly; other flames remain until their thread is reused.
 			turboObj->fireAnimIndex = 0;

@@ -95,6 +95,7 @@ int main(void)
 	allocated = 1;
 	capacity = VEH_EXHAUST_MAX;
 	VehTurbo_ThTick(&thread);
+	CTR_TEST_CHECK(driver.exhaustModelSlot == 1, "an older checkpoint with an unset slot binds on first use");
 	CTR_TEST_CHECK(allocated == 1 && (flames[0].flags & HIDE_MODEL) && sounds == 1 && shocks == 1,
 	               "zero outlets hides the owner but preserves audio and vibration");
 	struct VehExhaustProfile profile = {.configured = true, .count = VEH_EXHAUST_MAX,
@@ -115,12 +116,14 @@ int main(void)
 	VehTurbo_ProcessBucket(&thread);
 	CTR_TEST_CHECK(shared == VEH_EXHAUST_MAX, "all flames share the kart range");
 	kart.model = &retail;
+	VehExhaust_Bind(&driver);
 	VehTurbo_ThTick(&thread);
 	CTR_TEST_CHECK(allocated == 2 && flames[0].matrix.t[0] == 118 && flames[1].matrix.t[0] == 82 &&
 	               flames[1].matrix.m[0][0] == -FP_ONE, "retail fallback restores mirrored flames");
 	Vec3 smoke = VehExhaust_Position(NULL, 1, &kart, true);
 	CTR_TEST_CHECK(smoke.x == -18 * FP8_ONE && smoke.y == 56 * FP8_ONE && smoke.z == -56 * FP8_ONE, "retail smoke offsets");
 	kart.model = &custom;
+	VehExhaust_Bind(&driver);
 	capacity = 3;
 	VehTurbo_ThTick(&thread);
 	CTR_TEST_CHECK(turbo.flameCount == capacity && driver.reserves == 100, "partial allocation preserves boost");

@@ -632,7 +632,7 @@ rumbleDone:
 static void VehEmitter_EmitExhausts(struct Driver *driver)
 {
 	const struct Instance *kart = driver->instSelf;
-	const struct VehExhaustLayout *layout = VehExhaust_Layout(kart->model);
+	const struct VehExhaustLayout *layout = VehExhaust_Layout(driver);
 	const int count = VehExhaust_Count(layout);
 	if (!count) { return; }
 	const int up = VehPhysForce_ScaleValue(driver, VEH_EMITTER_EXHAUST_VEL_Y);

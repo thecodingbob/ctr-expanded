@@ -1985,6 +1985,7 @@ struct Driver
 
 	s8 maskIsAku; // -1=unset, 0=Uka, 1=Aku — pre-decided at item assignment
 	bool boolHadMaskBeforeOOB; // set by OOB rescue: 1 if player had mask before going OOB
+	s16 exhaustModelSlot; // One-based model cache slot, -1 for standard outlets, 0 before binding.
 	s32 clockReceive;
 	float kartScale; // 1.0f = retail; 0.0f falls back to 1.0f.
 };

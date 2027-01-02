@@ -295,7 +295,10 @@ static void TestMultiplayerModels(const char *path, struct GameTracker *tracker)
 	               "human and AI custom identities are admitted without spending MEMPACK");
 	for (int player = 0; player < (int)len(sdata->customCharacters); player++)
 	{
-		const struct VehExhaustLayout *layout = VehExhaust_Layout(LOAD_GetDriverModel(player, PAPU_PAPU));
+		struct Instance kart = {.model = LOAD_GetDriverModel(player, PAPU_PAPU)};
+		struct Driver driver = {.instSelf = &kart};
+		VehExhaust_Bind(&driver);
+		const struct VehExhaustLayout *layout = VehExhaust_Layout(&driver);
 		CTR_TEST_CHECK(layout && layout->count == player % (VEH_EXHAUST_MAX + 1), "each prepared model owns its outlet layout");
 		CTR_TEST_CHECK(LOAD_GetDriverModel(player, PAPU_PAPU) == sdata->customDriverModels[player].model &&
 		               sdata->customDriverModels[player].model != NULL &&
