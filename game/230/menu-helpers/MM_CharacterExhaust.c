@@ -216,11 +216,6 @@ static void CharacterExhaust_Label(char *text, size_t size, int outlet)
 	snprintf(text, size, "%.32s %d", LANG_GetString(LNG_EXPANDED_CHARACTERS_EXHAUST_OUTLET), outlet + 1);
 }
 
-static void CharacterExhaust_Position(char *text, size_t size, const struct VehExhaustOutlet *outlet)
-{
-	snprintf(text, size, "X %4d  Y %4d  Z %4d", outlet->x, outlet->y, outlet->z);
-}
-
 static void CharacterExhaust_DrawRow(const struct CharacterModelMenu *menu, int row, int y, u32 *ot)
 {
 	char text[48];
@@ -230,8 +225,14 @@ static void CharacterExhaust_DrawRow(const struct CharacterModelMenu *menu, int 
 		{
 			CharacterExhaust_Label(text, sizeof(text), row);
 			FullScreenMenu_DrawRowLabel(text, y, ot);
-			CharacterExhaust_Position(text, sizeof(text), &menu->exhausts.outlets[row]);
-			FullScreenMenu_DrawValueText(text, y, ot);
+			const int available = FULLSCREEN_MENU_VALUE_X - FULLSCREEN_MENU_LABEL_X -
+			                      DecalFont_GetLineWidth(text, FONT_SMALL) - FULLSCREEN_MENU_ROW_PADDING;
+			const struct VehExhaustOutlet *outlet = &menu->exhausts.outlets[row];
+			snprintf(text, sizeof(text), "X%4d Y%4d Z%4d  H%4d V%4d",
+			         outlet->x, outlet->y, outlet->z, outlet->yaw, outlet->pitch);
+			const int width = DecalFont_GetLineWidth(text, FONT_SMALL);
+			const int scale = width > available && available > 0 ? available * FP_ONE / width : FP_ONE;
+			DecalFont_DrawLineScaledOT(text, FULLSCREEN_MENU_VALUE_X, y, FONT_SMALL, JUSTIFY_RIGHT | WHITE, scale, ot);
 		}
 		else
 		{
@@ -248,7 +249,7 @@ static void CharacterExhaust_DrawRow(const struct CharacterModelMenu *menu, int 
 	const struct VehExhaustOutlet *outlet = &menu->exhausts.outlets[menu->outlet];
 	if (row == EXHAUST_POSITION)
 	{
-		CharacterExhaust_Position(text, sizeof(text), outlet);
+		snprintf(text, sizeof(text), "X %4d  Y %4d  Z %4d", outlet->x, outlet->y, outlet->z);
 	}
 	else
 	{

@@ -728,6 +728,12 @@ void DecalFont_DrawLineOT(char *text, s16 x, s16 y, s16 font, s16 flags, u32 *ot
 		snprintf(s_valueText, sizeof(s_valueText), "%s", text);
 	}
 }
+
+void DecalFont_DrawLineScaledOT(char *text, s16 x, s16 y, s16 font, s16 flags, s32 scale, u32 *ot)
+{
+	(void)scale;
+	DecalFont_DrawLineOT(text, x, y, font, flags, ot);
+}
 void RECTMENU_DrawInnerRect(RECT *rect, int inset, u32 *ot)
 {
 	s_promptRect = *rect;
@@ -2860,6 +2866,15 @@ static void TestExhaustEditor(void)
 	struct Driver *previous = s_tracker.drivers[MM_CHARACTER_PREVIEW_PLAYER];
 	s_tracker.drivers[MM_CHARACTER_PREVIEW_PLAYER] = &driver;
 	pad->stickRY = 128;
+	struct CharacterModelMenu sample = menu;
+	sample.exhausts.outlets[0] = (struct VehExhaustOutlet){-255, 0, 123, -180, 90};
+	char outletLabel[48];
+	CharacterExhaust_Label(outletLabel, sizeof(outletLabel), 0);
+	s_observedLabel = outletLabel;
+	CharacterExhaust_DrawRow(&sample, 0, 0, s_buffer.otMem.uiOT);
+	s_observedLabel = NULL;
+	s_observingRow = false;
+	CTR_TEST_CHECK(strcmp(s_valueText, "X-255 Y   0 Z 123  H  90 V-180") == 0, "list aligns position, yaw and pitch");
 	int prepares = s_modelPrepares;
 	CTR_TEST_CHECK(CharacterModels_Rows(&menu) == 4, "two outlets, add and reset");
 	menu.row = 2;

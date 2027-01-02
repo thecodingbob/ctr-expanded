@@ -51,6 +51,12 @@ void DecalFont_DrawLineOT(char *text, s16 x, s16 y, s16 font, s16 flags, u32 *ot
 {
 	(void)text; (void)x; (void)y; (void)font; (void)flags; (void)ot;
 }
+
+void DecalFont_DrawLineScaledOT(char *text, s16 x, s16 y, s16 font, s16 flags, s32 scale, u32 *ot)
+{
+	(void)scale;
+	DecalFont_DrawLineOT(text, x, y, font, flags, ot);
+}
 static enum NativeFolderDialogResult s_dialogResult;
 static int s_prepared, s_commits, s_discards, s_refresh, s_patchResult, s_cancel;
 static int s_sound = -1;
