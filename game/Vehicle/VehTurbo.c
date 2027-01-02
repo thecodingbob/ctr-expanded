@@ -1,18 +1,10 @@
-#include "VehCommon.h"
+#include "VehTurboFlames.h"
 
 enum
 {
 	TURBO_FIRE_SIZE_MIN = 4,
 	TURBO_FIRE_SIZE_MAX = 8,
 	TURBO_FIRE_MATRIX_SCALE_SHIFT = 3,
-	TURBO_FIRE_LEFT_X_NUMERATOR = 9,
-	TURBO_FIRE_LEFT_X_SHIFT = 0xb,
-	TURBO_FIRE_RIGHT_X_NUMERATOR = -0x12,
-	TURBO_FIRE_RIGHT_X_SHIFT = 0xc,
-	TURBO_FIRE_Y_NUMERATOR = 3,
-	TURBO_FIRE_Y_SHIFT = 8,
-	TURBO_FIRE_Z_NUMERATOR = -0x34,
-	TURBO_FIRE_Z_SHIFT = 0xc,
 	TURBO_COOLDOWN_SIGN_SCALE = 0x10000,
 	TURBO_ALPHA_RUMBLE_THRESHOLD = 2500,
 	TURBO_RUMBLE_FRAMES = 4,
@@ -50,8 +42,19 @@ void VehTurbo_ProcessBucket(struct Thread *turboThread)
 	{
 		struct Turbo *turbo = turboThread->object;
 		struct Instance *kart = turbo->driver->instSelf;
-		RenderBucket_ShareRange(turboThread->inst, kart);
-		RenderBucket_ShareRange(turbo->inst, kart);
+		for (int i = 0; i < turbo->flameCount; i++)
+		{
+			RenderBucket_ShareRange(turbo->flames[i], kart);
+		}
+	}
+}
+
+static void VehTurbo_ReleaseFlames(struct Turbo *turbo, int keep)
+{
+	while (turbo->flameCount > keep)
+	{
+		INSTANCE_Death(turbo->flames[--turbo->flameCount]);
+		turbo->flames[turbo->flameCount] = NULL;
 	}
 }
 
@@ -61,8 +64,63 @@ void VehTurbo_ThDestroy(struct Thread *t)
 	struct Driver *d = turboObj->driver;
 	d->actionsFlagSet &= ~ACTION_TURBO_ITEM;
 
-	INSTANCE_Death(turboObj->inst);
-	INSTANCE_Death(t->inst);
+	VehTurbo_ReleaseFlames(turboObj, 0);
+}
+
+static void VehTurbo_PoseFlame(const struct Driver *driver, struct Instance *flame, int index,
+                               const struct VehExhaustLayout *layout, int size)
+{
+	const struct Instance *kart = driver->instSelf;
+	for (int row = 0; row < 3; row++)
+	{
+		for (int col = 0; col < 3; col++)
+		{
+			int axis = kart->matrix.m[row][col];
+			if (layout)
+			{
+				const int16_t (*rotation)[3] = layout->poses[index].rotation;
+				const s16 *basis = kart->matrix.m[row];
+				axis = (basis[0] * rotation[0][col] + basis[1] * rotation[1][col] + basis[2] * rotation[2][col]) >> FRACTIONAL_BITS;
+			}
+			if (col == 0 && (index & 1)) { axis = -axis; }
+			flame->matrix.m[row][col] = (s16)(axis * size >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
+		}
+	}
+	VehPhysForce_ScaleMatrix(driver, &flame->matrix);
+	Vec3 pos = VehExhaust_Position(layout, index, kart, false);
+	MTC2(CTR_PackS16Pair(pos.x, pos.y), 0);
+	MTC2(pos.z, 1);
+	gte_rt();
+	VEH_TURBO_STORE_TRANSLATION(flame->matrix.t);
+}
+
+static void VehTurbo_UpdateFlames(struct Thread *thread)
+{
+	struct Turbo *turbo = thread->object;
+	struct Instance *kart = turbo->driver->instSelf;
+	const struct VehExhaustLayout *layout = VehExhaust_Layout(kart->model);
+	const int count = VehExhaust_Count(layout);
+	if (count != turbo->requestedFlames)
+	{
+		VehTurbo_ReleaseFlames(turbo, count ? count : 1);
+		VehTurbo_AddFlames(thread, count);
+	}
+	int size = turbo->fireSize;
+	if (size < TURBO_FIRE_SIZE_MIN) { size = TURBO_FIRE_SIZE_MIN; }
+	if (size > TURBO_FIRE_SIZE_MAX) { size = TURBO_FIRE_SIZE_MAX; }
+	VehGteSetRotTransMatrix(&kart->matrix);
+	for (int i = 0; i < turbo->flameCount; i++)
+	{
+		struct Instance *flame = turbo->flames[i];
+		const u32 surface = SPLIT_LINE | REFLECTIVE;
+		flame->flags = (flame->flags & ~surface) | (kart->flags & surface);
+		if (kart->flags & surface) { flame->vertSplit = kart->vertSplit; }
+		if (!count || turbo->fireVisibilityCooldown) { flame->flags |= HIDE_MODEL; }
+		else { flame->flags &= ~HIDE_MODEL; }
+		if (count) { VehTurbo_PoseFlame(turbo->driver, flame, i, layout, size); }
+		int frame = (turbo->fireAnimIndex + i * TURBO_SECONDARY_MODEL_FRAME_OFFSET) & TURBO_ANIM_FRAME_MASK;
+		flame->model = GAME_TRACKER->modelPtr[STATIC_TURBO_EFFECT + frame];
+	}
 }
 
 void VehTurbo_ThTick(struct Thread *turboThread)
@@ -72,8 +130,6 @@ void VehTurbo_ThTick(struct Thread *turboThread)
 	struct Instance *instance = turboThread->inst;
 	struct Instance *instanceDriver = driver->instSelf;
 	u32 *driverAudio = &driver->driverAudioPtrs[TURBO_AUDIO_SLOT];
-	int fireSize;
-	int firstSecondaryMatrixElement;
 	s16 elapsedTime;
 	u8 kartState;
 	// These transient bindings preserve the retail allocator
@@ -103,97 +159,6 @@ void VehTurbo_ThTick(struct Thread *turboThread)
 			instanceDriver->alphaScale = (u16)instanceDriver->alphaScale >> 1;
 		}
 
-		// if instance is split by water
-		if ((instanceDriver->flags & SPLIT_LINE) != 0)
-		{
-			// turbos are now split by water, set vertical split height
-			instance->flags |= SPLIT_LINE;
-			instance->vertSplit = instanceDriver->vertSplit;
-			turbo->inst->flags |= SPLIT_LINE;
-			turbo->inst->vertSplit = instanceDriver->vertSplit;
-		}
-
-		// if instance is not split by water
-		else
-		{
-			// instance flags
-			instance->flags &= ~SPLIT_LINE;
-			turbo->inst->flags &= ~SPLIT_LINE;
-		}
-
-		// if driver instance is reflective
-		if ((instanceDriver->flags & REFLECTIVE) != 0)
-		{
-			// make turbo instances reflective
-			// copy reflection height axis to instance
-			instance->flags |= REFLECTIVE;
-			instance->vertSplit = instanceDriver->vertSplit;
-			turbo->inst->flags |= REFLECTIVE;
-			turbo->inst->vertSplit = instanceDriver->vertSplit;
-		}
-
-		// if driver instance is not reflective
-		else
-		{
-			// remove reflection from turbo instances
-			instance->flags &= ~REFLECTIVE;
-			turbo->inst->flags &= ~REFLECTIVE;
-		}
-
-		VehGteSetRotTransMatrix(&instanceDriver->matrix);
-
-		fireSize = (int)turbo->fireSize;
-		if (TURBO_FIRE_SIZE_MAX < (int)turbo->fireSize)
-		{
-			fireSize = TURBO_FIRE_SIZE_MAX;
-		}
-		if (fireSize < TURBO_FIRE_SIZE_MIN)
-		{
-			fireSize = TURBO_FIRE_SIZE_MIN;
-		}
-
-		// matrix of first turbo instance
-		instance->matrix.m[0][0] = (s16)(instanceDriver->matrix.m[0][0] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
-		instance->matrix.m[0][1] = (s16)(instanceDriver->matrix.m[0][1] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
-		instance->matrix.m[0][2] = (s16)(instanceDriver->matrix.m[0][2] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
-		instance->matrix.m[1][0] = (s16)(instanceDriver->matrix.m[1][0] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
-		instance->matrix.m[1][1] = (s16)(instanceDriver->matrix.m[1][1] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
-		instance->matrix.m[1][2] = (s16)(instanceDriver->matrix.m[1][2] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
-		instance->matrix.m[2][0] = (s16)(instanceDriver->matrix.m[2][0] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
-		instance->matrix.m[2][1] = (s16)(instanceDriver->matrix.m[2][1] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
-		instance->matrix.m[2][2] = (s16)(instanceDriver->matrix.m[2][2] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
-
-		MTC2(((u32)(driver->instSelf->scale.x * TURBO_FIRE_LEFT_X_NUMERATOR >> TURBO_FIRE_LEFT_X_SHIFT) & 0xffff) |
-		         ((u32)(driver->instSelf->scale.y * TURBO_FIRE_Y_NUMERATOR >> TURBO_FIRE_Y_SHIFT) << 16),
-		     0);
-		MTC2(driver->instSelf->scale.z * TURBO_FIRE_Z_NUMERATOR >> TURBO_FIRE_Z_SHIFT, 1);
-		CTR_PSX_GTE_PIPELINE_DELAY();
-		gte_rt();
-		VEH_TURBO_STORE_TRANSLATION(&instance->matrix.t[0]);
-
-		// matrix of second turbo instance, negate X axis
-		// NOTE(aalhendi): Naming the first product leaves the secondary-instance load in the retail multiply latency slot.
-		firstSecondaryMatrixElement = -(int)instanceDriver->matrix.m[0][0] * fireSize;
-		turbo->inst->matrix.m[0][0] = (s16)(firstSecondaryMatrixElement >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
-		turbo->inst->matrix.m[0][1] = (s16)(instanceDriver->matrix.m[0][1] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
-		turbo->inst->matrix.m[0][2] = (s16)(instanceDriver->matrix.m[0][2] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
-		turbo->inst->matrix.m[1][0] = (s16)(-(int)instanceDriver->matrix.m[1][0] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
-		turbo->inst->matrix.m[1][1] = (s16)(instanceDriver->matrix.m[1][1] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
-		turbo->inst->matrix.m[1][2] = (s16)(instanceDriver->matrix.m[1][2] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
-		turbo->inst->matrix.m[2][0] = (s16)(-(int)instanceDriver->matrix.m[2][0] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
-		turbo->inst->matrix.m[2][1] = (s16)(instanceDriver->matrix.m[2][1] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
-		turbo->inst->matrix.m[2][2] = (s16)(instanceDriver->matrix.m[2][2] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
-		VehPhysForce_ScaleMatrix(driver, &instance->matrix);
-		VehPhysForce_ScaleMatrix(driver, &turbo->inst->matrix);
-
-		MTC2(((u32)(driver->instSelf->scale.x * TURBO_FIRE_RIGHT_X_NUMERATOR >> TURBO_FIRE_RIGHT_X_SHIFT) & 0xffff) |
-		         ((u32)(driver->instSelf->scale.y * TURBO_FIRE_Y_NUMERATOR >> TURBO_FIRE_Y_SHIFT) << 16),
-		     0);
-		MTC2(driver->instSelf->scale.z * TURBO_FIRE_Z_NUMERATOR >> TURBO_FIRE_Z_SHIFT, 1);
-		CTR_PSX_GTE_PIPELINE_DELAY();
-		gte_rt();
-		VEH_TURBO_STORE_TRANSLATION(&turbo->inst->matrix.t[0]);
-
 		// decrease turbo visibility cooldown by elapsed milliseconds per frame, ~32
 		elapsedTime = turbo->fireVisibilityCooldown - GAME_TRACKER->elapsedTimeMS;
 		turbo->fireVisibilityCooldown = elapsedTime;
@@ -204,34 +169,13 @@ void VehTurbo_ThTick(struct Thread *turboThread)
 			turbo->fireVisibilityCooldown = 0;
 		}
 
-		if (turbo->fireVisibilityCooldown == 0)
-		{
-			// make fire visible now that there's no cooldown
-			instance->flags &= ~HIDE_MODEL;
-			turbo->inst->flags &= ~HIDE_MODEL;
-		}
+		VehTurbo_UpdateFlames(turboThread);
 
 		if ((u16)instance->alphaScale < TURBO_ALPHA_RUMBLE_THRESHOLD)
 		{
 			// gamepad vibration
 			GAMEPAD_ShockFreq(driver, TURBO_RUMBLE_FRAMES, TURBO_RUMBLE_FORCE);
 		}
-
-		// set new model pointer, one of eight
-		instance->model = GAME_TRACKER->modelPtr[(int)turbo->fireAnimIndex + STATIC_TURBO_EFFECT];
-
-		// set new model pointer, one of eight
-
-		// STATIC_TURBO_EFFECT
-		// STATIC_TURBO_EFFECT1
-		// STATIC_TURBO_EFFECT2
-		// STATIC_TURBO_EFFECT3
-		// STATIC_TURBO_EFFECT4
-		// STATIC_TURBO_EFFECT5
-		// STATIC_TURBO_EFFECT6
-		// STATIC_TURBO_EFFECT7
-		turbo->inst->model =
-		    GAME_TRACKER->modelPtr[(((int)turbo->fireAnimIndex + TURBO_SECONDARY_MODEL_FRAME_OFFSET) & TURBO_ANIM_FRAME_MASK) + STATIC_TURBO_EFFECT];
 
 		turbo->fireAnimIndex++;
 
@@ -327,12 +271,10 @@ void VehTurbo_ThTick(struct Thread *turboThread)
 			if (turbo->fireDisappearCountdown == 0)
 			{
 				instance->alphaScale += TURBO_FADE_FAST_STEP;
-				turbo->inst->alphaScale += TURBO_FADE_FAST_STEP;
 			}
 			else
 			{
 				instance->alphaScale += TURBO_FADE_SLOW_STEP;
-				turbo->inst->alphaScale += TURBO_FADE_SLOW_STEP;
 			}
 		}
 		else if (TURBO_ALPHA_FULL_MINUS_ONE < (u16)instance->alphaScale)
@@ -355,6 +297,10 @@ void VehTurbo_ThTick(struct Thread *turboThread)
 		turboThread->flags |= THREAD_FLAG_DEAD;
 
 	ContinueTurbo:
+		for (int i = 1; i < turbo->flameCount; i++)
+		{
+			turbo->flames[i]->alphaScale = instance->alphaScale;
+		}
 		ThTick_FastRET(turboThread);
 		// NOTE(aalhendi): Native ticks are ordinary callbacks; the retail fast-return trampoline is a no-op there.
 		return;

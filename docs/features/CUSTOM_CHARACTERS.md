@@ -185,6 +185,26 @@ High Detail Split Screen uses high-detail models for the racers. Use Left and Ri
 to choose any model file in the character's directory, or the fallback to the
 base character.
 
+### Exhausts
+
+In the `[character]` section of `character.ini`, omit `exhausts` for the standard
+pair or use `exhausts = off` to hide exhaust smoke and turbo flames. Boost,
+sound and controller vibration still work. These settings follow the custom
+racing model. A retail fallback uses its own outlets.
+
+For one to six outlets, separate them with `|`. Each outlet has five integers
+in the order `x,y,z,pitch,yaw`. For example, two outward-facing outlets
+at different heights can be written as
+
+```ini
+exhausts = 18,48,-52,5,12|-18,50,-52,0,-12
+```
+
+Positions use local kart units from -255 to 255 before scaling. Positive Y
+points up and negative Z points back. Angles range from -180 to 180 degrees.
+Positive pitch raises the jet and positive yaw turns it toward positive X.
+A malformed list falls back to the standard pair.
+
 ## Troubleshooting
 
 - **Character missing from selection:** check that it is active and that `base`

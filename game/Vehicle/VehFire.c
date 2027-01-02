@@ -1,4 +1,5 @@
 #include "VehCommon.h"
+#include "VehTurboFlames.h"
 
 enum
 {
@@ -138,7 +139,6 @@ void VehFire_Increment(struct Driver *driverArg, int reservesArg, u32 typeArg, i
 	int oldOTT;
 	int reserveDelta;
 
-	u32 addFlags;
 	register struct Turbo *turboObj CTR_PSX_REGISTER("$16");
 	struct Thread *turboThread;
 	register struct Instance *turboInst1 CTR_PSX_REGISTER("$17");
@@ -208,9 +208,6 @@ void VehFire_Increment(struct Driver *driverArg, int reservesArg, u32 typeArg, i
 		// get the turbo's object
 		turboObj = turboThread->object;
 
-		// get the turbo's instances
-		turboInst1 = turboThread->inst;
-
 		// remove "dead thread" flag
 		turboThread->flags &= ~THREAD_FLAG_DEAD;
 
@@ -218,8 +215,10 @@ void VehFire_Increment(struct Driver *driverArg, int reservesArg, u32 typeArg, i
 		if ((type & TURBO_PAD) == 0)
 		{
 			// make fire invisible for the sake of the visibility cooldown as explained in common.h
-			turboInst1->flags |= DEPTH_FADE | HIDE_MODEL;
-			turboObj->inst->flags |= DEPTH_FADE | HIDE_MODEL;
+			for (int i = 0; i < turboObj->flameCount; i++)
+			{
+				turboObj->flames[i]->flags |= DEPTH_FADE | HIDE_MODEL;
+			}
 
 			turboObj->fireVisibilityCooldown = VEH_FIRE_VISIBILITY_COOLDOWN;
 			driver->numTurbos = (s16)CTR_MipsAddLo((u16)driver->numTurbos, 1);
@@ -237,8 +236,10 @@ void VehFire_Increment(struct Driver *driverArg, int reservesArg, u32 typeArg, i
 		}
 
 		turboObj->fireDisappearCountdown = VEH_FIRE_NO_DISAPPEAR;
-		turboInst1->alphaScale = 0;
-		turboObj->inst->alphaScale = 0;
+		for (int i = 0; i < turboObj->flameCount; i++)
+		{
+			turboObj->flames[i]->alphaScale = 0;
+		}
 
 		// player of any kind
 		if (driver->instSelf->thread->modelIndex == DYNAMIC_PLAYER)
@@ -268,8 +269,7 @@ void VehFire_Increment(struct Driver *driverArg, int reservesArg, u32 typeArg, i
 		{
 			// get object, set essentials
 			turboObj = turboInst1->thread->object;
-			turboObj->driver = driver;
-			turboObj->fireVisibilityCooldown = 0;
+			*turboObj = (struct Turbo){.driver = driver, .flameCount = 1, .flames = {turboInst1}};
 
 			// Ignore collisions between the turbo thread and the world.
 			turboInst1->thread->flags |= THREAD_FLAG_DISABLE_COLLISION;
@@ -287,25 +287,8 @@ void VehFire_Increment(struct Driver *driverArg, int reservesArg, u32 typeArg, i
 
 			turboInst1->thread->funcThDestroy = VehTurbo_ThDestroy;
 
-			// turbo #2
-			turboObj->inst = INSTANCE_Birth3D(GAME_TRACKER->modelPtr[STATIC_TURBO_EFFECT], // model
-			                                  VEH_TURBO2_NAME,                                 // name
-			                                  turboInst1->thread                               // parent thread
-			);
-
-			// 2P 3P 4P flags
-			addFlags = DEPTH_FADE | DRAW_BILLBOARD;
-
-			// 1P flags
-			if (GAME_TRACKER->numPlyrCurrGame == 1)
-			{
-				addFlags |= VISIBLE_DURING_GAMEPLAY;
-			}
-
-			// Initial fire instances are billboarded but hidden until the turbo tick reveals them.
-			addFlags |= HIDE_MODEL;
-			turboInst1->flags |= addFlags;
-			turboObj->inst->flags |= addFlags;
+			turboInst1->flags |= VehTurbo_FlameFlags();
+			VehTurbo_AddFlames(turboInst1->thread, VehExhaust_Count(VehExhaust_Layout(driver->instSelf->model)));
 
 			// Powerslide flames disappear quickly; other flames remain until their thread is reused.
 			turboObj->fireAnimIndex = 0;

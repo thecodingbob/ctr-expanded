@@ -287,6 +287,7 @@ static void TestMultiplayerModels(const char *path, struct GameTracker *tracker)
 		snprintf(selection->identity, sizeof(selection->identity), "player-%d", player);
 		SetModelPaths(selection, path);
 		selection->baseID = data.characterIDs[player] = PAPU_PAPU;
+		selection->exhausts = (struct VehExhaustProfile){.configured = true, .count = player % (VEH_EXHAUST_MAX + 1)};
 	}
 	LOAD_FinalizeCharacterModels();
 	CTR_TEST_CHECK(s_iconPreparations > 0, "race loading prepares portraits alongside the selected character resources");
@@ -294,6 +295,8 @@ static void TestMultiplayerModels(const char *path, struct GameTracker *tracker)
 	               "human and AI custom identities are admitted without spending MEMPACK");
 	for (int player = 0; player < (int)len(sdata->customCharacters); player++)
 	{
+		const struct VehExhaustLayout *layout = VehExhaust_Layout(LOAD_GetDriverModel(player, PAPU_PAPU));
+		CTR_TEST_CHECK(layout && layout->count == player % (VEH_EXHAUST_MAX + 1), "each prepared model owns its outlet layout");
 		CTR_TEST_CHECK(LOAD_GetDriverModel(player, PAPU_PAPU) == sdata->customDriverModels[player].model &&
 		               sdata->customDriverModels[player].model != NULL &&
 		               (player == 0 || sdata->customDriverModels[player].model != sdata->customDriverModels[player - 1].model),

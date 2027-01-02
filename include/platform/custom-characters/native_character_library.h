@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <game/Vehicle/VehExhaust.h>
 
 /* Model roles: racing details, then podium poses for each hub VRAM variant. */
 enum NativeCharacterModelDetail
@@ -63,6 +64,7 @@ struct NativeCharacterMetadata
 	char wheels[NATIVE_CHARACTER_TEXT_BYTES];
 	/* Minimap dot colour as RRGGBB hex digits; empty follows the base. */
 	char mapColor[NATIVE_CHARACTER_TEXT_BYTES];
+	struct VehExhaustProfile exhausts;
 	char models[NATIVE_CHARACTER_MODEL_DETAILS][NATIVE_CHARACTER_PATH_BYTES];
 	/* NativeCharacterSource for each racing animation, shared by every detail. */
 	unsigned char animations[NATIVE_CHARACTER_ANIMATIONS];

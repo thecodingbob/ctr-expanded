@@ -1,4 +1,5 @@
 #include "VehCommon.h"
+#include "VehExhaustPose.h"
 #include <platform/config/native_config.h>
 #include <platform/graphics/native_draw_distance.h>
 
@@ -17,8 +18,6 @@
 #define VEH_EMITTER_MUL_RAW(lhs, rhs)                                           ((void)0)
 #define VEH_EMITTER_READ_LO(result)                                             ((void)(result))
 #define VEH_EMITTER_HILO_DELAY()                                                ((void)0)
-#define VEH_EMITTER_STORE_MAC_DIRECT(out)                                       CTR_GteStoreMAC((s32 *)(out))
-#define VEH_EMITTER_STORE_EXHAUST_VELOCITY(out)                                 VehEmitter_StoreMAC(&(out)->vx)
 #define VEH_EMITTER_ZERO_AFTER_LOAD(value, dependency)                          ((value) = 0)
 
 enum
@@ -29,14 +28,6 @@ enum
 	VEH_EMITTER_EXHAUST_WATER_Y_LIMIT = FP8_ONE,
 	VEH_EMITTER_EXHAUST_VEL_Y = 0x400,
 	VEH_EMITTER_EXHAUST_VEL_Z = -0x400,
-	VEH_EMITTER_EXHAUST_POS_X_NUM = 9,
-	VEH_EMITTER_EXHAUST_POS_X_SHIFT = 3,
-	VEH_EMITTER_EXHAUST_POS_Y_NUM = 7,
-	VEH_EMITTER_EXHAUST_POS_Y_SHIFT = 1,
-	VEH_EMITTER_EXHAUST_POS_Z_NUM = -0x38,
-	VEH_EMITTER_EXHAUST_POS_Z_SHIFT = 4,
-	VEH_EMITTER_EXHAUST_POS_SECOND_X_NUM = -0x12,
-	VEH_EMITTER_EXHAUST_POS_SECOND_X_SHIFT = 4,
 	VEH_EMITTER_TURBO_METER_COLOR_MIN = 129,
 	VEH_EMITTER_TURBO_ROOM_WARNING_PAD = 2,
 	VEH_EMITTER_TURBO_ROOM_WARNING_SCALE = 32,
@@ -638,38 +629,23 @@ rumbleDone:
 	}
 }
 
-static inline void VehEmitter_SetRotMatrix(MATRIX *m)
+static void VehEmitter_EmitExhausts(struct Driver *driver)
 {
-	const CtrPackedU32 *matrixWords = (const CtrPackedU32 *)m;
-	register u32 word0 CTR_PSX_REGISTER("$12");
-	register u32 word1 CTR_PSX_REGISTER("$13");
-	register u32 word2 CTR_PSX_REGISTER("$14");
-
-	CTR_PSX_KEEP_VALUE(matrixWords);
-	word0 = matrixWords[0];
-	word1 = matrixWords[1];
-	CTC2(word0, 0);
-	CTC2(word1, 1);
-	word0 = matrixWords[2];
-	word1 = matrixWords[3];
-	word2 = matrixWords[4];
-	CTC2(word0, 2);
-	CTC2(word1, 3);
-	CTC2(word2, 4);
-}
-
-static inline void VehEmitter_StoreMAC(s32 *out)
-{
-	register s32 x CTR_PSX_REGISTER("$2");
-	register s32 y CTR_PSX_REGISTER("$3");
-	register s32 z CTR_PSX_REGISTER("$4");
-
-	x = MFC2_S(25);
-	y = MFC2_S(26);
-	z = MFC2_S(27);
-	out[0] = x;
-	out[1] = y;
-	out[2] = z;
+	const struct Instance *kart = driver->instSelf;
+	const struct VehExhaustLayout *layout = VehExhaust_Layout(kart->model);
+	const int count = VehExhaust_Count(layout);
+	if (!count) { return; }
+	const int up = VehPhysForce_ScaleValue(driver, VEH_EMITTER_EXHAUST_VEL_Y);
+	const int back = VehPhysForce_ScaleValue(driver, VEH_EMITTER_EXHAUST_VEL_Z);
+	struct RngDeadCoedState saved = GAME_TRACKER->deadcoed_struct;
+	for (int i = 0; i < count; i++)
+	{
+		VECTOR pos = VehExhaust_Transform(&kart->matrix, VehExhaust_Position(layout, i, kart, true));
+		VECTOR vel = VehExhaust_Transform(&kart->matrix, VehExhaust_Velocity(layout, i, up, back));
+		VehEmitter_Exhaust(driver, &pos, &vel);
+	}
+	// Custom outlet counts must not advance the shared particle stream.
+	if (layout) { GAME_TRACKER->deadcoed_struct = saved; }
 }
 
 static inline void VehEmitter_Skidmarks(struct Instance *instanceArg, struct Driver *driverArg, TerrainFlags terrainFlags, u8 flagsArg)
@@ -1068,8 +1044,6 @@ void VehEmitter_DriverMain(struct Thread *thread, struct Driver *driverArg)
 	register struct Driver *d CTR_PSX_REGISTER("$19") = driverArg;
 	register struct Terrain *terrain CTR_PSX_REGISTER("$18");
 	register struct Instance *inst CTR_PSX_REGISTER("$23");
-	VECTOR exhaustPos;
-	VECTOR exhaustVel;
 	volatile TerrainFlags terrainFlags;
 	register int skidSound CTR_PSX_REGISTER("$20");
 	register u32 skidFlags CTR_PSX_REGISTER("$22");
@@ -1519,18 +1493,9 @@ skidAudioDone:
 {
 	struct GameTracker *gGT;
 	u32 numPlyr;
-	register TerrainFlags terrainFlagsValue CTR_PSX_REGISTER("$11");
 	register struct Thread *exhaustThread CTR_PSX_REGISTER("$11");
 	register int exhaustModelIndex CTR_PSX_REGISTER("$3");
 	register int robotModelIndex CTR_PSX_REGISTER("$2");
-	register int packedPosition CTR_PSX_REGISTER("$3");
-	register int packedComponent CTR_PSX_REGISTER("$2");
-	register int positionZ CTR_PSX_REGISTER("$2");
-	register VECTOR *exhaustPosPtr CTR_PSX_REGISTER("$16");
-	register VECTOR *exhaustVelPtr CTR_PSX_REGISTER("$17");
-	register struct Driver *exhaustDriverArg CTR_PSX_REGISTER("$4");
-	register VECTOR *exhaustPosArg CTR_PSX_REGISTER("$5");
-
 	VEH_EMITTER_TIE_THREAD_ARGUMENT(exhaustThread, thread);
 	exhaustModelIndex = exhaustThread->modelIndex;
 	CTR_PSX_KEEP_VALUE(exhaustModelIndex);
@@ -1592,42 +1557,7 @@ skidAudioDone:
 		d->failedBoostExhaustTimer--;
 	}
 
-	VehEmitter_SetRotMatrix(&inst->matrix);
-	terrainFlagsValue = CTR_PackS16Pair(0, VehPhysForce_ScaleValue(d, VEH_EMITTER_EXHAUST_VEL_Y));
-	MTC2(terrainFlagsValue, 0);
-	terrainFlagsValue = VehPhysForce_ScaleValue(d, VEH_EMITTER_EXHAUST_VEL_Z);
-	MTC2(terrainFlagsValue, 1);
-	CTR_PSX_GTE_PIPELINE_DELAY();
-	gte_rtv0();
-	VEH_EMITTER_STORE_EXHAUST_VELOCITY(&exhaustVel);
-
-	packedPosition = ((inst->scale.x * VEH_EMITTER_EXHAUST_POS_X_NUM) >> VEH_EMITTER_EXHAUST_POS_X_SHIFT) & 0xffff;
-	packedComponent = ((inst->scale.y * VEH_EMITTER_EXHAUST_POS_Y_NUM) >> VEH_EMITTER_EXHAUST_POS_Y_SHIFT) << 16;
-	packedPosition |= packedComponent;
-	MTC2(packedPosition, 0);
-	positionZ = (inst->scale.z * VEH_EMITTER_EXHAUST_POS_Z_NUM) >> VEH_EMITTER_EXHAUST_POS_Z_SHIFT;
-	MTC2(positionZ, 1);
-	CTR_PSX_GTE_PIPELINE_DELAY();
-	gte_rtv0();
-	exhaustPosPtr = &exhaustPos;
-	VEH_EMITTER_STORE_MAC_DIRECT(exhaustPosPtr);
-	exhaustDriverArg = d;
-	exhaustPosArg = exhaustPosPtr;
-	CTR_PSX_OBSERVE_VALUE(exhaustDriverArg);
-	CTR_PSX_OBSERVE_VALUE(exhaustPosArg);
-	exhaustVelPtr = &exhaustVel;
-	VehEmitter_Exhaust(exhaustDriverArg, exhaustPosArg, exhaustVelPtr);
-
-	packedPosition = ((inst->scale.x * VEH_EMITTER_EXHAUST_POS_SECOND_X_NUM) >> VEH_EMITTER_EXHAUST_POS_SECOND_X_SHIFT) & 0xffff;
-	packedComponent = ((inst->scale.y * VEH_EMITTER_EXHAUST_POS_Y_NUM) >> VEH_EMITTER_EXHAUST_POS_Y_SHIFT) << 16;
-	packedPosition |= packedComponent;
-	MTC2(packedPosition, 0);
-	positionZ = (inst->scale.z * VEH_EMITTER_EXHAUST_POS_Z_NUM) >> VEH_EMITTER_EXHAUST_POS_Z_SHIFT;
-	MTC2(positionZ, 1);
-	CTR_PSX_GTE_PIPELINE_DELAY();
-	gte_rtv0();
-	VEH_EMITTER_STORE_MAC_DIRECT(exhaustPosPtr);
-	VehEmitter_Exhaust(d, exhaustPosPtr, exhaustVelPtr);
+	VehEmitter_EmitExhausts(d);
 }
 
 exhaustDone:

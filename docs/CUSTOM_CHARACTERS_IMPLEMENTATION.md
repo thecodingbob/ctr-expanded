@@ -31,6 +31,14 @@ job and transaction shared with tracks and the shared menu helpers are in the
   The three unused race placement lines that end each retail set are not imported and
   always play retail. Several roles can reference the same file.
 
+The optional `[character]` key `exhausts` stores the complete outlet list in
+one value (see the [package format](features/CUSTOM_CHARACTERS.md#exhausts)).
+Selection copies it by value. On successful load, the driver model cache
+prepares local rotations once. Smoke and flames look up the current model,
+so a Chaos swap also changes the outlets. The turbo thread keeps its first
+instance hidden for a zero-outlet layout and releases additional instances
+when the layout shrinks. If allocation fails, only admitted flames are drawn.
+
 Asset paths are relative to the character directory; absolute paths and `..`
 components are rejected. Voices live directly in `audio/`. Racing models are
 standalone CTR files. Icons contain 44×26 indexed pixels, either 4-bit (low nibble

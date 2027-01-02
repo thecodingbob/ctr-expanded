@@ -119,6 +119,27 @@ static void CharacterImportTest_Discovery(const char *root)
 	               "prepared manifests round trip through the library owner with explicit missing-detail fallback");
 	CTR_TEST_CHECK(strcmp(snapshot->wheels, "off") == 0 && strcmp(snapshot->mapColor, "FF8000") == 0,
 	               "the reviewed wheels and minimap colour are written to the manifest and read back");
+	struct VehExhaustProfile invalid = {0};
+	CTR_TEST_CHECK(!NativeCharacterLibrary_ParseExhausts("1,2,3,4", &invalid) &&
+	               !NativeCharacterLibrary_ParseExhausts("1,2,3,4,181", &invalid) &&
+	               !NativeCharacterLibrary_ParseExhausts("256,2,3,4,5", &invalid) &&
+	               !NativeCharacterLibrary_ParseExhausts("0,0,0,0,0|1,2", &invalid) &&
+	               !NativeCharacterLibrary_ParseExhausts("0,0,0,0,0|0,0,0,0,0|0,0,0,0,0|0,0,0,0,0|0,0,0,0,0|0,0,0,0,0|0,0,0,0,0", &invalid) &&
+	               !invalid.configured, "invalid and oversized layouts never publish partial outlets");
+	CTR_TEST_CHECK(!snapshot->exhausts.configured, "legacy packages retain standard outlets");
+	snapshot->exhausts.configured = true;
+	CTR_TEST_CHECK(NativeCharacterLibrary_WriteImportManifest(snapshot) &&
+	               NativeCharacterLibrary_ReadMetadata(first->metadata.directory, snapshot) &&
+	               snapshot->exhausts.configured && snapshot->exhausts.count == 0, "explicit off survives import");
+	snapshot->exhausts.count = VEH_EXHAUST_MAX;
+	snapshot->exhausts.outlets[VEH_EXHAUST_MAX - 1] = (struct VehExhaustOutlet){-5, 23, -44, 17, -29};
+	CTR_TEST_CHECK(NativeCharacterLibrary_WriteImportManifest(snapshot) &&
+	               NativeCharacterLibrary_ReadMetadata(first->metadata.directory, snapshot) &&
+	               snapshot->exhausts.count == VEH_EXHAUST_MAX && snapshot->exhausts.outlets[VEH_EXHAUST_MAX - 1].yaw == -29,
+	               "six independent outlets survive a manifest round trip");
+	snapshot->exhausts.count++;
+	CTR_TEST_CHECK(!NativeCharacterLibrary_WriteImportManifest(snapshot), "a seventh outlet is rejected before saving");
+	snapshot->exhausts.count--;
 	CharacterImport_Path(snapshot->iconPixels, snapshot->directory, "icon/pixels.bin");
 	CharacterImport_Path(snapshot->iconClut, snapshot->directory, "icon/palette.bin");
 	CharacterImport_Path(snapshot->shortVoices[1], snapshot->directory, "audio/hurt_short.sfx");
@@ -374,7 +395,7 @@ static void CharacterImportTest_CharacterResources(const char *root)
 
 static void CharacterImportTest_WritePackage(const char *package, bool manifest, bool model)
 {
-	static const char ini[] = "[character]\nid = folder:test\nname = Folder Racer\nbase = crash\n[assets]\nhi = models/hi.ctr\n";
+	static const char ini[] = "[character]\nid = folder:test\nname = Folder Racer\nbase = crash\nexhausts = 12,25,-40,5,-12\n[assets]\nhi = models/hi.ctr\n";
 	char path[NATIVE_CHARACTER_PATH_BYTES];
 	SDL_CreateDirectory(package);
 	if (manifest && CharacterImport_Path(path, package, "character.ini")) { CtrTest_WriteFile(path, ini, sizeof(ini) - 1); }
@@ -409,6 +430,7 @@ static void CharacterImportTest_Folder(const char *root)
 	const struct NativeCharacterImportCandidate *candidate = NativeCharacterImport_Get(batch, 0);
 	CTR_TEST_CHECK(candidate != NULL && strcmp(candidate->metadata.name, "Folder Racer") == 0 &&
 	               strstr(candidate->metadata.directory, "folder-work/characters/folder-racer") != NULL &&
+	               candidate->metadata.exhausts.count == 1 && candidate->metadata.exhausts.outlets[0].pitch == 5 &&
 	               candidate->sourceID == NATIVE_CHARACTER_IMPORT_NO_SOURCE,
 	               "the staged copy keeps the manifest metadata and has no disc source");
 	CTR_TEST_CHECK(CharacterImport_Path(path, work, "characters/folder-racer/audio/notes.txt") && SDL_GetPathInfo(path, &info),
@@ -646,6 +668,7 @@ static void CharacterImportTest_Appended(const char *root)
 	const struct NativeCharacterImportCandidate *candidate = NativeCharacterImport_Get(batch, 0);
 	CTR_TEST_CHECK(candidate != NULL && strcmp(candidate->metadata.name, "polarbot") == 0 && strcmp(candidate->metadata.base, "polar") == 0 &&
 	               strncmp(candidate->metadata.identity, "character:", 10) == 0 && candidate->included &&
+	               !candidate->metadata.exhausts.configured &&
 	               candidate->sourceID == NATIVE_CHARACTER_IMPORT_NO_SOURCE,
 	               "the base is guessed from the model name and the candidate has no source slot");
 	CharacterImport_Path(path, candidate != NULL ? candidate->metadata.directory : work, "models/podium.ctr");

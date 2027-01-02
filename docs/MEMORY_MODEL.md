@@ -111,8 +111,9 @@ custom levels leave room for per-player pools, visibility and clipping.
 | `0x1000000` bytes | `0xba9f0`-`0xfff800` (exclusive) | `0xf44e10` bytes |
 
 Two dedicated 4 MiB primitive buffers follow the allocator. Checkpoints
-capture all 24 MiB together. Checkpoint version 25 rejects older snapshots
-because the primitive buffer offsets have changed.
+capture all 24 MiB together. Checkpoint version 26 rejects older snapshots
+because the character selections, model caches and turbo thread objects now
+include exhaust settings and flame references.
 
 The PS1 path does not call the platform arena hook; it computes the allocator window from retail overlay symbols.
 

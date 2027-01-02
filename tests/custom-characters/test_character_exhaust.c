@@ -1,0 +1,133 @@
+#include <shared/ctr_test.h>
+#include <common.h>
+#include <game/Vehicle/VehCommon.h>
+
+NativeConfig g_config;
+struct sData sdata_static;
+#include "platform/native_pgxp.c"
+#include "platform/native_gte_core.c"
+#include "platform/native_inline_c.c"
+#include "game/Vehicle/VehTurbo.c"
+
+static struct GameTracker tracker;
+static struct Instance flames[VEH_EXHAUST_MAX];
+static int allocated, capacity, shared, sounds, shocks;
+
+struct Instance *INSTANCE_Birth3D(struct Model *model, const char *name, struct Thread *thread)
+{
+	(void)model; (void)name; (void)thread;
+	if (allocated >= capacity) { return NULL; }
+	return &flames[allocated++];
+}
+
+void INSTANCE_Death(struct Instance *inst)
+{
+	CTR_TEST_CHECK(allocated > 0 && inst == &flames[allocated - 1], "each admitted flame is released once in reverse order");
+	allocated--;
+}
+
+void RenderBucket_ShareRange(struct Instance *child, struct Instance *owner)
+{
+	(void)child; (void)owner;
+	shared++;
+}
+
+void OtherFX_RecycleNew(u32 *id, u32 sound, u32 flags)
+{
+	(void)id; (void)sound; (void)flags;
+	sounds++;
+}
+
+void GAMEPAD_ShockFreq(struct Driver *driver, s32 frame, s32 value)
+{
+	(void)driver; (void)frame; (void)value;
+	shocks++;
+}
+
+void ThTick_FastRET(struct Thread *thread) { (void)thread; }
+void VehPhysForce_ScaleMatrix(const struct Driver *driver, MATRIX *matrix) { (void)driver; (void)matrix; }
+
+static void TestRetailOffsets(void)
+{
+	struct Instance kart = {0};
+	kart.scale.x = 0xccc;
+	kart.scale.y = 0xd01;
+	kart.scale.z = 0xbc1;
+	kart.matrix = (MATRIX){.m = {{2896, 0, 2896}, {0, FP_ONE, 0}, {-2896, 0, 2896}}};
+	CTR_GteSetRotMatrix(&kart.matrix);
+	for (int i = 0; i < VEH_EXHAUST_STANDARD; i++)
+	{
+		const int x = i ? -18 * kart.scale.x >> 4 : 9 * kart.scale.x >> 3;
+		MTC2(CTR_PackS16Pair(x, 7 * kart.scale.y >> 1), 0);
+		MTC2(-56 * kart.scale.z >> 4, 1);
+		gte_rtv0();
+		VECTOR smoke = VehExhaust_Transform(&kart.matrix, VehExhaust_Position(NULL, i, &kart, true));
+		CTR_TEST_CHECK(smoke.vx == MFC2_S(25) && smoke.vy == MFC2_S(26) && smoke.vz == MFC2_S(27),
+		               "rotated smoke matches the original GTE at nonuniform scale");
+		Vec3 fire = VehExhaust_Position(NULL, i, &kart, false);
+		CTR_TEST_CHECK(fire.x == (i ? -18 * kart.scale.x >> 12 : 9 * kart.scale.x >> 11) &&
+		               fire.y == (3 * kart.scale.y >> 8) && fire.z == (-52 * kart.scale.z >> 12),
+		               "flame offsets retain retail rounding");
+	}
+}
+
+int main(void)
+{
+	TestRetailOffsets();
+	static struct Model custom, retail;
+	static struct Driver driver;
+	static struct Instance kart;
+	struct Thread player = {.modelIndex = DYNAMIC_PLAYER};
+	struct Turbo turbo = {.driver = &driver, .fireSize = 8, .fireDisappearCountdown = -1, .flameCount = 1, .flames = {flames}};
+	struct Thread thread = {.object = &turbo, .inst = flames};
+	sdata->gGT = &tracker;
+	tracker.numPlyrCurrGame = 1;
+	driver.instSelf = &kart;
+	driver.reserves = 100;
+	kart.thread = &player;
+	kart.model = &custom;
+	kart.scale.x = kart.scale.y = kart.scale.z = FP_ONE;
+	kart.matrix.m[0][0] = kart.matrix.m[1][1] = kart.matrix.m[2][2] = FP_ONE;
+	kart.matrix.t[0] = 100;
+	struct CustomCharacterModelCache *cache = sdata->customDriverModels;
+	cache->attempted = cache->hasExhaustLayout = true;
+	cache->model = &custom;
+	allocated = 1;
+	capacity = VEH_EXHAUST_MAX;
+	VehTurbo_ThTick(&thread);
+	CTR_TEST_CHECK(allocated == 1 && (flames[0].flags & HIDE_MODEL) && sounds == 1 && shocks == 1,
+	               "zero outlets hides the owner but preserves audio and vibration");
+	struct VehExhaustProfile profile = {.configured = true, .count = VEH_EXHAUST_MAX,
+	    .outlets = {{12, 42, -55, 0, 90}, {-20, 33, -40, 90, 0}}};
+	VehExhaust_Prepare(&cache->exhausts, &profile);
+	VehTurbo_ThTick(&thread);
+	CTR_TEST_CHECK(allocated == VEH_EXHAUST_MAX && !(flames[0].flags & HIDE_MODEL), "live model changes reveal all six outlets");
+	CTR_TEST_CHECK(flames[0].matrix.t[0] == 112 && flames[0].matrix.t[2] == -55 && flames[0].matrix.m[0][2] == -FP_ONE &&
+	               flames[1].matrix.t[0] == 80 && flames[1].matrix.m[1][2] == -FP_ONE, "independent local positions and tilt");
+	Vec3 velocity = VehExhaust_Velocity(&cache->exhausts, 0, FP8_ONE, -FP8_ONE);
+	CTR_TEST_CHECK(velocity.x == FP8_ONE && velocity.y == FP8_ONE && !velocity.z, "smoke follows the rotated jet");
+	Vec3 origin = VehExhaust_Position(&cache->exhausts, 1, &kart, true);
+	CTR_TEST_CHECK(origin.x == -20 * FP8_ONE && origin.y == 33 * FP8_ONE && origin.z == -40 * FP8_ONE,
+	               "authored smoke and flame origins agree");
+	const MATRIX turn = {.m = {{0, 0, FP_ONE}, {0, FP_ONE, 0}, {-FP_ONE, 0, 0}}};
+	VECTOR rotated = VehExhaust_Transform(&turn, (Vec3){200 * FP8_ONE, 0, -40 * FP8_ONE});
+	CTR_TEST_CHECK(rotated.vx == -40 * FP8_ONE && rotated.vz == -200 * FP8_ONE, "wide particle offsets rotate without truncation");
+	VehTurbo_ProcessBucket(&thread);
+	CTR_TEST_CHECK(shared == VEH_EXHAUST_MAX, "all flames share the kart range");
+	kart.model = &retail;
+	VehTurbo_ThTick(&thread);
+	CTR_TEST_CHECK(allocated == 2 && flames[0].matrix.t[0] == 118 && flames[1].matrix.t[0] == 82 &&
+	               flames[1].matrix.m[0][0] == -FP_ONE, "retail fallback restores mirrored flames");
+	Vec3 smoke = VehExhaust_Position(NULL, 1, &kart, true);
+	CTR_TEST_CHECK(smoke.x == -18 * FP8_ONE && smoke.y == 56 * FP8_ONE && smoke.z == -56 * FP8_ONE, "retail smoke offsets");
+	kart.model = &custom;
+	capacity = 3;
+	VehTurbo_ThTick(&thread);
+	CTR_TEST_CHECK(turbo.flameCount == capacity && driver.reserves == 100, "partial allocation preserves boost");
+	cache->exhausts.count = 1;
+	VehTurbo_ThTick(&thread);
+	CTR_TEST_CHECK(allocated == 1 && !(flames[0].flags & HIDE_MODEL), "one visible outlet reuses the owner");
+	VehTurbo_ThDestroy(&thread);
+	CTR_TEST_CHECK(!allocated, "no flames survive teardown");
+	return CtrTest_Summary();
+}

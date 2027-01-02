@@ -24,7 +24,7 @@
 // and retail globals are defined, so they can snapshot the same process-local
 // regions the game mutates.
 #define NATIVE_CHECKPOINT_MAGIC              NATIVE_CHECKPOINT_FOURCC('C', 'T', 'R', 'C')
-#define NATIVE_CHECKPOINT_VERSION            25u
+#define NATIVE_CHECKPOINT_VERSION            26u
 #define NATIVE_CHECKPOINT_ADDRESS_RANGE_CAP  20u
 #define NATIVE_CHECKPOINT_CREDITS_STRING_CAP 4096u
 #define NATIVE_CHECKPOINT_LNG_STRING_CAP     4096u
@@ -976,11 +976,14 @@ internal void NativeCheckpoint_RelocateTurbo(const struct NativeCheckpointHeader
                                              struct Turbo *turbo)
 {
 	local_persist const struct NativeCheckpointFieldRelocation fields[] = {
-	    NATIVE_CHECKPOINT_FIELD_PTR(struct Turbo, inst),
 	    NATIVE_CHECKPOINT_FIELD_PTR(struct Turbo, driver),
 	};
 
 	NativeCheckpoint_RelocateFields(oldHeader, liveHeader, turbo, fields, len(fields));
+	for (size_t i = 0; i < len(turbo->flames); i++)
+	{
+		NativeCheckpoint_RelocatePointerSlot(oldHeader, liveHeader, &turbo->flames[i]);
+	}
 }
 
 internal void NativeCheckpoint_RelocateBlowupSlots(const struct NativeCheckpointHeader *oldHeader, const struct NativeCheckpointHeader *liveHeader, s32 *slots)
