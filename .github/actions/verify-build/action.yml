@@ -23,7 +23,17 @@ runs:
     - name: Smoke test the Windows package
       if: runner.os == 'Windows'
       shell: pwsh
+      env:
+        BINARY: ${{ inputs.binary }}
       run: |
+        $exe = Get-Item -LiteralPath $env:BINARY
+        $info = $exe.VersionInfo
+        $reported = & $exe.FullName --version
+        if ($info.OriginalFilename -cne $exe.Name -or
+            $info.FileVersion -cne $info.ProductVersion -or
+            -not $reported.StartsWith("$($info.ProductName) $($info.ProductVersion) (")) {
+            throw "Windows version resources disagree with $reported"
+        }
         ./scripts/package-windows.ps1 -Version 0.0.0
         cmake -DPLATFORM=windows -DRUN_BINARY=ON -P cmake/VerifyPackage.cmake
 

@@ -66,6 +66,13 @@ function(ctr_native_apply_common_options target)
         )
 
         if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+            if(MINGW)
+                # GCC records the build directory in DWARF with both path separators.
+                file(TO_NATIVE_PATH "${CMAKE_BINARY_DIR}" native_build_dir)
+                target_compile_options(${target} PRIVATE
+                    "$<$<CONFIG:Release>:-fdebug-prefix-map=${CMAKE_BINARY_DIR}=.>"
+                    "$<$<CONFIG:Release>:-fdebug-prefix-map=${native_build_dir}=.>")
+            endif()
             target_compile_options(${target} PRIVATE -Wall -Wextra -Wstrict-aliasing=2)
             ctr_native_add_label_warning_if_supported(${target} -Wfree-labels CTR_HAS_WFREE_LABELS)
         elseif(CMAKE_C_COMPILER_ID MATCHES "Clang")
@@ -166,9 +173,19 @@ add_executable(crash_team_racing_expanded
 if(WIN32)
     enable_language(RC)
     # SDL uses the first icon group in the executable for the window class.
-    target_sources(crash_team_racing_expanded PRIVATE resources/ctr-expanded.rc)
-    set_source_files_properties(resources/ctr-expanded.rc PROPERTIES
+    set(ctr_file_version "0,0,0,0")
+    if(CRASH_TEAM_RACING_EXPANDED_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)")
+        set(ctr_file_version "${CMAKE_MATCH_1},${CMAKE_MATCH_2},${CMAKE_MATCH_3},0")
+    endif()
+    configure_file(resources/ctr-expanded.rc.in resources/ctr-expanded.rc @ONLY)
+    set(ctr_rc "${CMAKE_CURRENT_BINARY_DIR}/resources/ctr-expanded.rc")
+    target_sources(crash_team_racing_expanded PRIVATE "${ctr_rc}")
+    set_source_files_properties("${ctr_rc}" PROPERTIES
         OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/ctr-expanded.ico")
+    if(MINGW)
+        # Keep the PE header independent of link time.
+        target_link_options(crash_team_racing_expanded PRIVATE -Wl,--no-insert-timestamp)
+    endif()
 else()
     configure_file(resources/ctr-expanded.png resources/ctr-expanded.png COPYONLY)
 endif()
