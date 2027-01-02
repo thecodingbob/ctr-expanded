@@ -40,7 +40,7 @@ static void RomMenu_DrawRow(const void *context, int row, int y, bool selected, 
 	int id = row / ROM_ROWS_PER_ITEM;
 	if (row % ROM_ROWS_PER_ITEM == 0)
 	{
-		FullScreenMenu_DrawRowLabel(id == ROM_ADD_ROW ? LANG_GetString(LNG_EXPANDED_ROM_ADD) : NativeRom_Title(id), y, ot);
+		FullScreenMenu_DrawRowLabel(id == ROM_ADD_ROW ? LANG_GetString(LNG_EXPANDED_ADD) : NativeRom_Title(id), y, ot);
 	}
 	else if (id != ROM_ADD_ROW)
 	{

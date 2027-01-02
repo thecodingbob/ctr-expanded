@@ -8,12 +8,13 @@
 #include <text/text_format.h>
 #include "MM_ContentMenu.c"
 #include "MM_PreviewPanel.c"
-#include "MM_CharacterExhaust.c"
 
 // The list scrolls, so all pages show as many rows as the animation page has
 // and leave the same room to the preview.
 enum { CHARACTER_MODEL_MENU_FALLBACK = -1, CHARACTER_MODEL_MENU_VISIBLE_ROWS = NATIVE_CHARACTER_ANIMATIONS,
        CHARACTER_MODEL_MENU_LABEL_BYTES = 64, CHARACTER_MODEL_MENU_REST = -1 };
+
+#include "MM_CharacterExhaust.c"
 
 // An empty podium pose shows the HI model, so the preview does too.
 static const char *CharacterModels_PreviewPath(const struct NativeCharacterMetadata *entry, int detail)
@@ -164,7 +165,16 @@ int MM_CharacterModels_Update(struct CharacterModelMenu *menu, const struct Nati
 		CharacterExhaust_Adjust(menu, entry, save, buttons);
 		return 1;
 	}
-	if (FullScreenMenu_Back(buttons)) { MM_CharacterModels_Close(menu); return 0; }
+	if (FullScreenMenu_Back(buttons))
+	{
+		if (menu->page == CHARACTER_MODEL_MENU_EXHAUSTS && menu->outlet != VEH_EXHAUST_ALL)
+		{
+			CharacterExhaust_Select(menu, VEH_EXHAUST_ALL, menu->outlet);
+			return 1;
+		}
+		MM_CharacterModels_Close(menu);
+		return 0;
+	}
 	struct FullScreenMenu_Scroll scroll = CharacterModels_Scroll(menu);
 	FullScreenMenu_NavTapped(buttons, &scroll, &menu->row, CharacterModels_Rows(menu));
 	menu->firstRow = scroll.offset;
@@ -241,10 +251,12 @@ void MM_CharacterModels_Draw(const struct CharacterModelMenu *menu, const struct
 		if (menu->layout.count)
 		{
 			gGT->renderFlags |= RENDER_FLAG_PARTICLES;
-			const int outlet = menu->adjustment.active ? menu->outlet : VEH_EXHAUST_ALL;
-			VehEmitter_PreviewExhaust(driver, menu->exhausts.configured ? &menu->layout : NULL, MM_CHARACTER_PREVIEW_PLAYER, outlet);
-			snprintf(numberedTitle, sizeof(numberedTitle), "%s  %d/%d", title, menu->outlet + 1, menu->layout.count);
-			title = numberedTitle;
+			VehEmitter_PreviewExhaust(driver, menu->exhausts.configured ? &menu->layout : NULL, MM_CHARACTER_PREVIEW_PLAYER, menu->outlet);
+			if (menu->outlet != VEH_EXHAUST_ALL)
+			{
+				CharacterExhaust_Label(numberedTitle, sizeof(numberedTitle), menu->outlet);
+				title = numberedTitle;
+			}
 		}
 		else { Particle_ClearLocal(driver->instSelf, MM_CHARACTER_PREVIEW_PLAYER); }
 	}

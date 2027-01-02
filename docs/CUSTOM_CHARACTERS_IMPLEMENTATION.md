@@ -455,8 +455,9 @@ the outlet. Buoyancy then acts vertically, independent of the outlet angles.
 The menu's vertical axis points down, while the race's points up. Standard
 outlets keep their original launch velocity and acceleration.
 The preview uses the single-player exhaust emitter,
-restricted to the preview camera. Closing the preview releases its smoke
-and restores the previous particle rendering flag. Count changes and reset
+restricted to the preview camera. The list emits all outlets and each
+submenu emits only its selected outlet. Closing the preview releases its smoke
+and restores the previous particle rendering flag. List changes and reset
 save immediately. Position and rotation save on field confirmation.
 A failed field save keeps the adjustment open for retry or cancellation.
 

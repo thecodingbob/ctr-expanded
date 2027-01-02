@@ -188,14 +188,15 @@ base character.
 
 ### Exhausts
 
-Open **Exhausts** in character management or during import review. Use
-Left and Right to set **Count** from 0 to 6 and select an **Outlet**.
-The title shows the selected outlet and total count. While browsing, all enabled outlets
-emit the same smoke as in a single-player race.
+Open **Exhausts** in character management or during import review.
+The list previews all outlets. Open a numbered outlet to isolate its smoke.
+**Add** opens a new outlet and disappears at six. **Duplicate** copies both
+position and rotation and opens the copy. It is available below five outlets.
+**Delete** returns to the list. Deleting the last outlet turns exhausts off.
 
 Press Cross on **Position** or **Rotation** to enter direct adjustment.
-Only the selected outlet emits smoke during adjustment. The highlighted
-numbers show the current values. Accept or cancel to see all outlets again.
+The highlighted numbers show the current values. Back from the outlet
+returns to the full preview.
 
 - **Position** uses the rear view as a fixed reference, even when you turn
   the preview. Left increases X, right decreases X and up increases Y.
@@ -204,9 +205,9 @@ numbers show the current values. Accept or cancel to see all outlets again.
   horizontal angle (H) and up or down for the vertical angle (V).
 
 L1/R1 turn the kart even during adjustment. Press Cross again to save
-the field or Triangle to cancel the current adjustment. Count changes
+the field or Triangle to cancel the current adjustment. List changes
 and **Restore defaults** save immediately. Outside adjustment mode, the
-right stick turns the kart and Back leaves the editor. During import,
+right stick turns the kart and Back goes up one level. During import,
 these changes affect only the staged package.
 
 On the default keyboard layout, use C to enter or accept, Z to cancel,

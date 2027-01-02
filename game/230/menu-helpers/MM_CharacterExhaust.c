@@ -7,28 +7,30 @@
 
 enum CharacterExhaustRow
 {
-	EXHAUST_COUNT,
-	EXHAUST_OUTLET,
 	EXHAUST_POSITION,
 	EXHAUST_ROTATION,
-	EXHAUST_RESET,
+	EXHAUST_DELETE,
+	EXHAUST_DUPLICATE,
 	EXHAUST_ROWS,
 };
 
-static int CharacterExhaust_Rows(const struct CharacterModelMenu *menu)
+static bool CharacterExhaust_CanDuplicate(const struct CharacterModelMenu *menu)
 {
-	return menu->exhausts.count ? EXHAUST_ROWS : EXHAUST_ROWS - (EXHAUST_RESET - EXHAUST_OUTLET);
+	enum { DUPLICATE_LIMIT = 5 };
+	return menu->exhausts.count < DUPLICATE_LIMIT;
 }
 
-static int CharacterExhaust_Field(const struct CharacterModelMenu *menu, int row)
+static int CharacterExhaust_Rows(const struct CharacterModelMenu *menu)
 {
-	return menu->exhausts.count || row == EXHAUST_COUNT ? row : row + EXHAUST_RESET - EXHAUST_OUTLET;
+	if (menu->outlet != VEH_EXHAUST_ALL) { return EXHAUST_ROWS; }
+	// Numbered outlets, optional Add, then Restore defaults.
+	return menu->exhausts.count + (menu->exhausts.count < VEH_EXHAUST_MAX) + 1;
 }
 
 static void CharacterExhaust_Load(struct CharacterModelMenu *menu, const struct VehExhaustProfile *profile)
 {
 	menu->exhausts = *profile;
-	menu->outlet = 0;
+	menu->outlet = VEH_EXHAUST_ALL;
 	menu->row = menu->firstRow = 0;
 	menu->message = NULL;
 	if (!profile->configured) { menu->exhausts.count = VEH_EXHAUST_STANDARD; }
@@ -43,7 +45,8 @@ static void CharacterExhaust_Load(struct CharacterModelMenu *menu, const struct 
 
 static int CharacterExhaust_Hint(const struct CharacterModelMenu *menu)
 {
-	int field = CharacterExhaust_Field(menu, menu->row);
+	if (menu->outlet == VEH_EXHAUST_ALL) { return LNG_EXPANDED_CHARACTERS_ROTATE_HINT; }
+	int field = menu->row;
 	if (menu->adjustment.active)
 	{
 		return field == EXHAUST_POSITION ? LNG_EXPANDED_CHARACTERS_EXHAUST_MOVE_HINT : LNG_EXPANDED_CHARACTERS_EXHAUST_AIM_HINT;
@@ -141,66 +144,116 @@ static void CharacterExhaust_Adjust(struct CharacterModelMenu *menu, const struc
 	}
 }
 
+static void CharacterExhaust_Select(struct CharacterModelMenu *menu, int outlet, int row)
+{
+	Particle_ClearLocal(GAME_TRACKER->drivers[MM_CHARACTER_PREVIEW_PLAYER]->instSelf, MM_CHARACTER_PREVIEW_PLAYER);
+	menu->outlet = outlet;
+	menu->row = row;
+	struct FullScreenMenu_Scroll scroll = {.visibleRows = CHARACTER_MODEL_MENU_VISIBLE_ROWS};
+	menu->firstRow = FullScreenMenu_ScrollOffsetFor(&scroll, row, CharacterExhaust_Rows(menu));
+	menu->message = NULL;
+}
+
 static void CharacterExhaust_Update(struct CharacterModelMenu *menu, const struct NativeCharacterMetadata *entry,
                                    u32 buttons, const struct CharacterModelMenuSave *save)
 {
-	int field = CharacterExhaust_Field(menu, menu->row);
-	const u32 held = GAMEPADS->gamepad[0].buttonsHeldCurrFrame;
-	if (field == EXHAUST_COUNT)
+	if (!FullScreenMenu_Confirm(buttons)) { return; }
+	struct VehExhaustProfile updated = menu->exhausts;
+	int selected = menu->outlet;
+	if (selected == VEH_EXHAUST_ALL)
 	{
-		int count = menu->exhausts.count;
-		if (FullScreenMenu_OptionAdjust(&count, buttons, held, 0, VEH_EXHAUST_MAX, 1))
+		if (menu->row < updated.count)
 		{
-			struct VehExhaustProfile updated = menu->exhausts;
-			updated.count = (uint8_t)count;
-			updated.configured = true;
-			if (!CharacterExhaust_Save(menu, entry, save, &updated)) { return; }
-			menu->exhausts = updated;
-			if (menu->outlet >= count) { menu->outlet = count ? count - 1 : 0; }
-			VehExhaust_Prepare(&menu->layout, &menu->exhausts);
-		}
-	}
-	else if (field == EXHAUST_OUTLET)
-	{
-		FullScreenMenu_OptionAdjust(&menu->outlet, buttons, held, 0, menu->exhausts.count - 1, 1);
-	}
-	else if (FullScreenMenu_Confirm(buttons))
-	{
-		if (field == EXHAUST_POSITION || field == EXHAUST_ROTATION)
-		{
-			menu->message = NULL;
-			Particle_ClearLocal(GAME_TRACKER->drivers[MM_CHARACTER_PREVIEW_PLAYER]->instSelf, MM_CHARACTER_PREVIEW_PLAYER);
-			menu->adjustment.active = true;
-			menu->adjustment.original = menu->exhausts.outlets[menu->outlet];
-			menu->adjustment.wasConfigured = menu->exhausts.configured;
-			memset(menu->adjustment.remainder, 0, sizeof(menu->adjustment.remainder));
+			CharacterExhaust_Select(menu, menu->row, EXHAUST_POSITION);
 			return;
 		}
-		const struct VehExhaustProfile defaults = {0};
-		if (CharacterExhaust_Save(menu, entry, save, &defaults)) { CharacterExhaust_Load(menu, &defaults); }
+		if (menu->row == CharacterExhaust_Rows(menu) - 1)
+		{
+			const struct VehExhaustProfile defaults = {0};
+			if (CharacterExhaust_Save(menu, entry, save, &defaults))
+			{
+				CharacterExhaust_Load(menu, &defaults);
+				CharacterExhaust_Select(menu, VEH_EXHAUST_ALL, 0);
+			}
+			return;
+		}
 	}
+	else if (menu->row == EXHAUST_POSITION || menu->row == EXHAUST_ROTATION)
+	{
+		menu->message = NULL;
+		menu->adjustment.active = true;
+		menu->adjustment.original = updated.outlets[selected];
+		menu->adjustment.wasConfigured = updated.configured;
+		memset(menu->adjustment.remainder, 0, sizeof(menu->adjustment.remainder));
+		return;
+	}
+	updated.configured = true;
+	bool deleting = selected != VEH_EXHAUST_ALL && menu->row == EXHAUST_DELETE;
+	if (deleting)
+	{
+		updated.count--;
+		memmove(&updated.outlets[selected], &updated.outlets[selected + 1],
+		        (updated.count - selected) * sizeof(updated.outlets[0]));
+	}
+	else
+	{
+		if (updated.count >= VEH_EXHAUST_MAX) { return; }
+		if (selected != VEH_EXHAUST_ALL)
+		{
+			if (!CharacterExhaust_CanDuplicate(menu)) { return; }
+			updated.outlets[updated.count] = updated.outlets[selected];
+		}
+		updated.count++;
+	}
+	if (!CharacterExhaust_Save(menu, entry, save, &updated)) { return; }
+	CharacterExhaust_Load(menu, &updated);
+	if (deleting) { CharacterExhaust_Select(menu, VEH_EXHAUST_ALL, selected); }
+	else { CharacterExhaust_Select(menu, updated.count - 1, EXHAUST_POSITION); }
+}
+
+static void CharacterExhaust_Label(char *text, size_t size, int outlet)
+{
+	snprintf(text, size, "%.32s %d", LANG_GetString(LNG_EXPANDED_CHARACTERS_EXHAUST_OUTLET), outlet + 1);
+}
+
+static void CharacterExhaust_Position(char *text, size_t size, const struct VehExhaustOutlet *outlet)
+{
+	snprintf(text, size, "X %4d  Y %4d  Z %4d", outlet->x, outlet->y, outlet->z);
 }
 
 static void CharacterExhaust_DrawRow(const struct CharacterModelMenu *menu, int row, int y, u32 *ot)
 {
-	const int field = CharacterExhaust_Field(menu, row);
-	static const int labels[] = {
-	    LNG_EXPANDED_CHARACTERS_EXHAUST_COUNT, LNG_EXPANDED_CHARACTERS_EXHAUST_OUTLET,
-	    LNG_EXPANDED_CHARACTERS_EXHAUST_POSITION, LNG_EXPANDED_CHARACTERS_EXHAUST_ROTATION,
-	    LNG_EXPANDED_RESTORE_DEFAULTS};
-	FullScreenMenu_DrawRowLabel(LANG_GetString(labels[field]), y, ot);
-	if (field >= EXHAUST_RESET) { return; }
-	const struct VehExhaustOutlet *outlet = &menu->exhausts.outlets[menu->outlet];
 	char text[48];
-	if (field == EXHAUST_POSITION)
+	if (menu->outlet == VEH_EXHAUST_ALL)
 	{
-		snprintf(text, sizeof(text), "X %d  Y %d  Z %d", outlet->x, outlet->y, outlet->z);
+		if (row < menu->exhausts.count)
+		{
+			CharacterExhaust_Label(text, sizeof(text), row);
+			FullScreenMenu_DrawRowLabel(text, y, ot);
+			CharacterExhaust_Position(text, sizeof(text), &menu->exhausts.outlets[row]);
+			FullScreenMenu_DrawValueText(text, y, ot);
+		}
+		else
+		{
+			int key = row == CharacterExhaust_Rows(menu) - 1 ? LNG_EXPANDED_RESTORE_DEFAULTS : LNG_EXPANDED_ADD;
+			FullScreenMenu_DrawRowLabel(LANG_GetString(key), y, ot);
+		}
+		return;
 	}
-	else if (field == EXHAUST_ROTATION)
+	static const int labels[] = {
+	    LNG_EXPANDED_CHARACTERS_EXHAUST_POSITION, LNG_EXPANDED_CHARACTERS_EXHAUST_ROTATION,
+	    LNG_DELETE, LNG_EXPANDED_CHARACTERS_EXHAUST_DUPLICATE};
+	FullScreenMenu_DrawRowLabelEnabled(LANG_GetString(labels[row]), row != EXHAUST_DUPLICATE || CharacterExhaust_CanDuplicate(menu), y, ot);
+	if (row == EXHAUST_DELETE || row == EXHAUST_DUPLICATE) { return; }
+	const struct VehExhaustOutlet *outlet = &menu->exhausts.outlets[menu->outlet];
+	if (row == EXHAUST_POSITION)
+	{
+		CharacterExhaust_Position(text, sizeof(text), outlet);
+	}
+	else
 	{
 		snprintf(text, sizeof(text), "H %d  V %d", outlet->yaw, outlet->pitch);
 	}
-	else { snprintf(text, sizeof(text), "%d", field == EXHAUST_COUNT ? menu->exhausts.count : menu->outlet + 1); }
 	FullScreenMenu_DrawValueTextColored(text, y, menu->adjustment.active && menu->row == row ? TROPY_LIGHT_BLUE : WHITE, ot);
 }
 #endif

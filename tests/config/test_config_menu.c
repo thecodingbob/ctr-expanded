@@ -2854,31 +2854,57 @@ static void TestExhaustEditor(void)
 	pad->buttonsHeldCurrFrame = 0;
 	MM_CharacterModels_Open(&menu, &entry, CHARACTER_MODEL_MENU_EXHAUSTS);
 	CTR_TEST_CHECK(menu.layout.count == 2 && !menu.exhausts.configured, "legacy outlets appear without an override");
-	CTR_TEST_CHECK(CharacterModels_Rows(&menu) == 5 && EXHAUST_RESET == EXHAUST_ROWS - 1, "reset is the last row");
-	save.exhausts = TestRefuseExhaustSave;
-	MM_CharacterModels_Update(&menu, &entry, BTN_RIGHT, &save);
-	CTR_TEST_CHECK(menu.layout.count == 2 && menu.message, "a failed count change leaves the preview intact");
-	save.exhausts = NativeCharacterLibrary_Save;
-	int prepares = s_modelPrepares;
-	for (int i = 0; i < VEH_EXHAUST_MAX; i++) { MM_CharacterModels_Update(&menu, &entry, BTN_RIGHT, &save); }
-	CTR_TEST_CHECK(menu.layout.count == VEH_EXHAUST_MAX && s_characterFixture.exhausts.count == VEH_EXHAUST_MAX,
-	               "count changes save immediately up to six outlets");
-	menu.row = EXHAUST_OUTLET;
-	MM_CharacterModels_Update(&menu, &entry, BTN_RIGHT, &save);
 	struct Instance kart = {.scale = {FP_ONE, FP_ONE, FP_ONE}};
 	kart.matrix = (MATRIX){.m = {{FP_ONE, 0, 0}, {0, FP_ONE, 0}, {0, 0, FP_ONE}}};
 	struct Driver driver = {.instSelf = &kart};
 	struct Driver *previous = s_tracker.drivers[MM_CHARACTER_PREVIEW_PLAYER];
 	s_tracker.drivers[MM_CHARACTER_PREVIEW_PLAYER] = &driver;
 	pad->stickRY = 128;
-	menu.row = EXHAUST_POSITION;
+	int prepares = s_modelPrepares;
+	CTR_TEST_CHECK(CharacterModels_Rows(&menu) == 4, "two outlets, add and reset");
+	menu.row = 2;
+	save.exhausts = TestRefuseExhaustSave;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(menu.layout.count == 2 && menu.message, "failed add preserves the list");
+	save.exhausts = NativeCharacterLibrary_Save;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(menu.outlet == 2 && menu.layout.count == 3, "add opens the new outlet");
+	menu.row = EXHAUST_ROTATION;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	MM_CharacterModels_Update(&menu, &entry, BTN_UP, &save);
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	menu.row = EXHAUST_DUPLICATE;
+	save.exhausts = TestRefuseExhaustSave;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(menu.outlet == 2 && menu.layout.count == 3 && menu.message, "failed duplicate stays on the original");
+	save.exhausts = NativeCharacterLibrary_Save;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(menu.outlet == 3 && menu.row == EXHAUST_POSITION && menu.layout.count == 4 &&
+	               !memcmp(&menu.exhausts.outlets[2], &menu.exhausts.outlets[3], sizeof(struct VehExhaustOutlet)),
+	               "duplicate opens an identical copy");
+	menu.row = EXHAUST_DUPLICATE;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	menu.row = EXHAUST_DUPLICATE;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(menu.layout.count == 5 && menu.outlet == 4, "duplicate stops at five");
+	MM_CharacterModels_Update(&menu, &entry, BTN_TRIANGLE, &save);
+	CTR_TEST_CHECK(menu.row == 4 && menu.firstRow > 0 && menu.outlet == VEH_EXHAUST_ALL, "back selects the copy in the list");
+	menu.row = 5;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	MM_CharacterModels_Update(&menu, &entry, BTN_TRIANGLE, &save);
+	CTR_TEST_CHECK(CharacterModels_Rows(&menu) == VEH_EXHAUST_MAX + 1 && s_characterFixture.exhausts.count == VEH_EXHAUST_MAX,
+	               "six outlets leave only reset below the list");
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlets == VEH_EXHAUST_MAX, "list shows every outlet");
+	menu.row = 1;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(s_previewOutlets == 0, "opening an outlet clears all previous smoke");
 	struct VehExhaustOutlet initial = menu.exhausts.outlets[1];
 	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
-	CTR_TEST_CHECK(s_previewOutlets == VEH_EXHAUST_MAX, "browsing position still shows every outlet");
+	CTR_TEST_CHECK(s_previewOutlets == 1 && s_previewOutlet == 1, "detail isolates the second outlet");
 	MM_CharacterModels_Update(&menu, &entry, BTN_LEFT, &save);
 	CTR_TEST_CHECK(menu.exhausts.outlets[1].x == initial.x, "coordinates are read-only outside adjustment mode");
 	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
-	CTR_TEST_CHECK(s_previewOutlets == 0, "entering position clears smoke from the other outlets");
 	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
 	CTR_TEST_CHECK(s_previewOutlet == 1 && s_previewOutlets == 1, "position isolates the second outlet");
 	uint16_t rotation = menu.rotation;
@@ -2894,7 +2920,7 @@ static void TestExhaustEditor(void)
 	CTR_TEST_CHECK(!menu.adjustment.active && !memcmp(&initial, &menu.exhausts.outlets[1], sizeof(initial)),
 	               "back restores just the active field");
 	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
-	CTR_TEST_CHECK(s_previewOutlets == VEH_EXHAUST_MAX, "cancelling restores the complete preview");
+	CTR_TEST_CHECK(s_previewOutlets == 1, "cancel stays in detail");
 	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
 	pad->stickRX = 192;
 	MM_CharacterModels_Update(&menu, &entry, 0, &save);
@@ -2916,9 +2942,8 @@ static void TestExhaustEditor(void)
 	CTR_TEST_CHECK(menu.row == EXHAUST_ROTATION, "confirm resumes navigation");
 	CTR_TEST_CHECK(s_characterFixture.exhausts.outlets[1].x == initial.x - 1, "confirm saves position without leaving the editor");
 	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
-	CTR_TEST_CHECK(s_previewOutlets == VEH_EXHAUST_MAX, "accepting position restores all outlets");
+	CTR_TEST_CHECK(s_previewOutlets == 1, "accept stays in detail");
 	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
-	CTR_TEST_CHECK(s_previewOutlets == 0, "entering rotation clears the previous smoke");
 	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
 	CTR_TEST_CHECK(s_previewOutlet == 1 && s_previewOutlets == 1, "rotation isolates the selected outlet");
 	MM_CharacterModels_Update(&menu, &entry, BTN_DOWN, &save);
@@ -2944,20 +2969,23 @@ static void TestExhaustEditor(void)
 	               menu.exhausts.outlets[1].pitch == 1 && menu.rotation != rotation &&
 	               menu.exhausts.outlets[0].yaw == 0 && !entry.exhausts.configured && s_modelPrepares == prepares,
 	               "aiming updates one jet while R1 turns the view without reloading the model");
+	MM_CharacterModels_Update(&menu, &entry, BTN_TRIANGLE, &save);
 	s_previewOutlets = 0;
 	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
 	CTR_TEST_CHECK(s_previewOutlets == VEH_EXHAUST_MAX && (s_tracker.renderFlags & RENDER_FLAG_PARTICLES),
 	               "the preview emits racing smoke for all six outlets");
-	s_tracker.drivers[MM_CHARACTER_PREVIEW_PLAYER] = previous;
-	MM_CharacterModels_Update(&menu, &entry, BTN_TRIANGLE, &save);
-	MM_CharacterModels_Open(&menu, &entry, CHARACTER_MODEL_MENU_EXHAUSTS);
-	MM_CharacterModels_Update(&menu, &entry, BTN_LEFT, &save);
-	MM_CharacterModels_Update(&menu, &entry, BTN_LEFT, &save);
-	s_tracker.drivers[MM_CHARACTER_PREVIEW_PLAYER] = &driver;
+	for (int i = VEH_EXHAUST_MAX; i > 0; i--)
+	{
+		menu.row = 0;
+		MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+		menu.row = EXHAUST_DELETE;
+		MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+		CTR_TEST_CHECK(menu.layout.count == i - 1 && menu.outlet == VEH_EXHAUST_ALL, "delete returns to the shorter list");
+	}
 	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
 	CTR_TEST_CHECK(s_previewOutlets == 0, "zero immediately clears the previous smoke");
 	s_tracker.drivers[MM_CHARACTER_PREVIEW_PLAYER] = previous;
-	CTR_TEST_CHECK(!menu.layout.count && CharacterModels_Rows(&menu) == 2, "zero leaves only count and reset");
+	CTR_TEST_CHECK(!menu.layout.count && CharacterModels_Rows(&menu) == 2, "zero leaves only add and reset");
 	MM_CharacterModels_Update(&menu, &entry, BTN_TRIANGLE, &save);
 	CTR_TEST_CHECK(s_characterFixture.exhausts.configured && !s_characterFixture.exhausts.count, "back preserves the saved zero count");
 	MM_CharacterModels_Open(&menu, &s_characterFixture, CHARACTER_MODEL_MENU_EXHAUSTS);
