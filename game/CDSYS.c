@@ -610,10 +610,10 @@ int CDSYS_XAGetTrackLength(int categoryID, int xaID)
 }
 
 
-static int CDSYS_XAPlayNative(int categoryID, int xaID, bool localizedOnly)
+static int CDSYS_XAPlayNative(int categoryID, int xaID, bool localizedOnly, bool silent)
 {
 	int nativeVol = (categoryID == CDSYS_XA_TYPE_MUSIC) ? sdata->vol_Music : sdata->vol_Voice;
-	int volume = nativeVol << CDSYS_XA_VOLUME_SHIFT;
+	int volume = silent ? 0 : nativeVol << CDSYS_XA_VOLUME_SHIFT;
 	int played = localizedOnly ? NativeAudio_PlayLocalizedXATrack(categoryID, xaID, volume, volume) :
 	                             NativeAudio_PlayXATrack(categoryID, xaID, volume, volume);
 	if (!played)
@@ -638,9 +638,15 @@ static int CDSYS_XAPlayNative(int categoryID, int xaID, bool localizedOnly)
 	return 1;
 }
 
+// Keep the original duration, skip and pause signals while HOWL plays a replacement.
+void CDSYS_XAPlayTiming(int xaID)
+{
+	CDSYS_XAPlayNative(CDSYS_XA_TYPE_MUSIC, xaID, false, true);
+}
+
 int CDSYS_XAPlayLocalized(int categoryID, int xaID)
 {
-	return sdata->boolUseDisc == 0 && CDSYS_XAPlayNative(categoryID, xaID, true);
+	return sdata->boolUseDisc == 0 && CDSYS_XAPlayNative(categoryID, xaID, true, false);
 }
 
 int CDSYS_XAPlay(int categoryID, int xaID)
@@ -653,7 +659,7 @@ int CDSYS_XAPlay(int categoryID, int xaID)
 		// NOTE(aalhendi): Native CD has no CD-XA IRQ stream. Feed extracted
 		// XA assets to the native audio backend and synthesize the minimal
 		// retail XA state gates.
-		return CDSYS_XAPlayNative(categoryID, xaID, false);
+		return CDSYS_XAPlayNative(categoryID, xaID, false, false);
 	}
 
 	if (sdata->bool_XnfLoaded == 0)

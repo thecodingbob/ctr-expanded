@@ -2459,9 +2459,11 @@ static void TestAudio(enum ConfigMenuContext context, int gameMode)
 	Juke_Update(BTN_RIGHT);
 	CTR_TEST_CHECK(Juke_Target(1, name).boss == 0 && Juke_TargetCount() == (int)len(data.lng_challenge), "boss identities");
 	Juke_Update(BTN_RIGHT);
-	CTR_TEST_CHECK(s_juke.group == JB_SCENES && Juke_TargetCount() == 7 &&
+	CTR_TEST_CHECK(s_juke.group == JB_SCENES && Juke_TargetCount() == 9 &&
 	               Juke_Target(1, name).level == NAUGHTY_DOG_CRATE && Juke_Target(5, name).level == CREDITS_CRASH &&
-	               Juke_Target(6, name).event == MUSIC_EVENT_VICTORY && Juke_Target(7, name).event == MUSIC_EVENT_DEFEAT,
+	               Juke_Target(6, name).event == MUSIC_EVENT_VICTORY && Juke_Target(7, name).event == MUSIC_EVENT_DEFEAT &&
+	               Juke_Target(8, name).event == MUSIC_EVENT_START_RACE &&
+	               Juke_Target(9, name).event == MUSIC_EVENT_FINAL_LAP_JINGLE,
 	               "scene levels and race results");
 	Juke_Update(BTN_RIGHT);
 	CTR_TEST_CHECK(s_juke.group == JB_MASKS && Juke_TargetCount() == 2 &&

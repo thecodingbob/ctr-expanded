@@ -124,6 +124,13 @@ static void TestMusicStreams(void)
 		CTR_TEST_CHECK(SDL_GetTicks() < deadline, "restart refills the ring");
 		NativeMusicXa_Control(MUSIC_XA_FADE_OUT, 255);
 		CTR_TEST_CHECK(NativeMusicXa_TickFade() && !TestXaPeak(128), "fade completes");
+		NativeMusicXa_Control(MUSIC_XA_START_ONCE, 0);
+		deadline = SDL_GetTicks() + 2000;
+		while (MusicPreview_StreamInfo(&info) && SDL_GetTicks() < deadline)
+		{
+			if (!TestXaPeak(512)) { SDL_Delay(1); }
+		}
+		CTR_TEST_CHECK(!MusicPreview_StreamInfo(&info), "one-shot recording stops at the end");
 	}
 	NativeMusicXa_Load(NULL, 0);
 	CTR_TEST_CHECK(!s_recording && !NativeMusicXa_Control(MUSIC_XA_START, 0), "release decoder on detach");

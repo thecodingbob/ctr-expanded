@@ -24,9 +24,9 @@ static bool CaptureInputs(struct MusicInputs *inputs)
 	return true;
 }
 
-static bool AppendRaceResults(struct MusicCatalog *catalog, const unsigned char *bytes, size_t size)
+static bool AppendRaceCues(struct MusicCatalog *catalog, const unsigned char *bytes, size_t size)
 {
-	static const unsigned char tracks[] = {MUSIC_XA_VICTORY, MUSIC_XA_DEFEAT};
+	static const unsigned char tracks[] = {MUSIC_XA_VICTORY, MUSIC_XA_DEFEAT, MUSIC_XA_START_RACE, MUSIC_XA_FINAL_LAP};
 	uint64_t id = MusicHash(MUSIC_HASH_START, (const unsigned char *)s_xnfFile, sizeof(s_xnfFile) - 1);
 	for (size_t i = 0; i < SDL_arraysize(tracks); i++)
 	{
@@ -42,19 +42,19 @@ static bool AppendRaceResults(struct MusicCatalog *catalog, const unsigned char 
 	return true;
 }
 
-static bool ReadRaceResults(struct MusicCatalog *catalog, struct NativeDiscImage *reader, const char *host)
+static bool ReadRaceCues(struct MusicCatalog *catalog, struct NativeDiscImage *reader, const char *host)
 {
 	size_t size = 0;
 	void *data = *host ? SDL_LoadFile(host, &size) : NULL;
 	if (data)
 	{
-		bool ok = AppendRaceResults(catalog, data, size);
+		bool ok = AppendRaceCues(catalog, data, size);
 		SDL_free(data);
 		return ok;
 	}
 	struct NativeAssetsByteBuffer bytes = {0};
 	if (!reader || !NativeDiscImage_ReadFileBytesFrom(reader, s_xnfFile, 0, &bytes.data, &bytes.size)) { return true; }
-	bool ok = AppendRaceResults(catalog, bytes.data, bytes.size);
+	bool ok = AppendRaceCues(catalog, bytes.data, bytes.size);
 	NativeAssets_FreeBytes(&bytes);
 	return ok;
 }
@@ -85,7 +85,7 @@ static bool LoadInputs(struct MusicCatalog *catalog, const struct MusicSource *t
 			next.rejected++;
 		}
 	}
-	bool ok = ReadRaceResults(&next, reader, inputs->xnf);
+	bool ok = ReadRaceCues(&next, reader, inputs->xnf);
 	if (reader) { NativeDiscImage_CloseReader(reader); }
 	if (!ok) { MusicCatalog_Clear(&next); return false; }
 	if (next.count) { MusicCatalog_ApplyNames(&next, "CTR", "ctr.toml"); }

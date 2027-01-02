@@ -1,5 +1,7 @@
 # Catalog IDs are lowercase, 16-digit hexadecimal values.
 [songs]
+"06409eb68cd17209" = { name = "Start Race", category = "scene" }
+"0640a0b68cd1756f" = { name = "Final Lap Jingle", category = "scene" }
 "0640a2b68cd178d5" = { name = "Victory", category = "scene" }
 "0640a1b68cd17722" = { name = "Defeat", category = "scene" }
 "1ca1618292505416" = { name = "Aku Aku", category = "invincibility" }

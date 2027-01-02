@@ -443,6 +443,9 @@ int main(int argc, char **argv)
 	if (!recording) { CtrTest_Bail("XA loop fixture"); }
 	MusicRecording_Attach(recording, 255);
 	struct MusicStreamInfo info;
+	CTR_TEST_CHECK(NativeMusicXa_Control(MUSIC_XA_START_ONCE, 0) && MusicPreview_StreamInfo(&info), "start XA jingle");
+	TestXaPeak(128);
+	CTR_TEST_CHECK(!MusicPreview_StreamInfo(&info), "short XA jingle stops after one pass");
 	CTR_TEST_CHECK(NativeMusicXa_Control(MUSIC_XA_START, 0) && MusicPreview_StreamInfo(&info) &&
 	               info.position == clip.loop.start, "XA starts at saved PCM frame");
 	TestXaPeak(128);
