@@ -89,13 +89,23 @@ static inline Vec3 VehExhaust_Position(const struct VehExhaustLayout *layout, in
 	return ModelAttachment_Scale(VehExhaust_Anchor(layout, index, smoke), kart->scale, smoke ? FRACTIONAL_BITS_8 : 0);
 }
 
-static inline Vec3 VehExhaust_Velocity(const struct VehExhaustLayout *layout, int index, int up, int back)
+static inline Vec3 VehExhaust_Velocity(const struct VehExhaustLayout *layout, int index, int retailUp, int back)
 {
-	if (!layout) { return (Vec3){0, up, back}; }
+	if (!layout) { return (Vec3){0, retailUp, back}; }
+	// Launch along the same local -Z axis as the flame.
 	const int16_t (*r)[3] = layout->poses[index].rotation;
-	return (Vec3){(r[0][1] * up + r[0][2] * back) >> FRACTIONAL_BITS,
-	              (r[1][1] * up + r[1][2] * back) >> FRACTIONAL_BITS,
-	              (r[2][1] * up + r[2][2] * back) >> FRACTIONAL_BITS};
+	return (Vec3){FP_MULT(r[0][2], back), FP_MULT(r[1][2], back), FP_MULT(r[2][2], back)};
+}
+
+static inline void VehExhaust_ApplyLift(struct ParticleAxis *vertical, bool preview)
+{
+	// The retail emitter brakes its upward launch. Use the same magnitude
+	// for buoyancy, with +Y up in races and -Y up in the menu viewport.
+	if (!preview) { vertical->accel = -vertical->accel; }
+	// The first update places the particle at the outlet. Leave its velocity
+	// along the jet at that point so only subsequent motion curves upward.
+	vertical->velocity -= vertical->accel;
+	vertical->startVal += vertical->accel;
 }
 
 #endif

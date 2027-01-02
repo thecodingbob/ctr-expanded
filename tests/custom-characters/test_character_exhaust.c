@@ -58,6 +58,8 @@ void VehPhysForce_ScaleMatrix(const struct Driver *driver, MATRIX *matrix) { (vo
 
 static void TestRetailOffsets(void)
 {
+	Vec3 velocity = VehExhaust_Velocity(NULL, 0, 0x400, -0x400);
+	CTR_TEST_CHECK(!velocity.x && velocity.y == 0x400 && velocity.z == -0x400, "standard smoke keeps the original upward launch");
 	struct Instance kart = {0};
 	kart.scale.x = 0xccc;
 	kart.scale.y = 0xd01;
@@ -80,9 +82,56 @@ static void TestRetailOffsets(void)
 	}
 }
 
+static void TestOutletViews(void)
+{
+	const struct VehExhaustProfile profile = {.configured = true, .count = 1, .outlets = {{10, 43, -59, 0, 0}}};
+	struct VehExhaustLayout layout;
+	VehExhaust_Prepare(&layout, &profile);
+	Vec3 jet = VehExhaust_Velocity(&layout, 0, FP8_ONE, -FP8_ONE);
+	CTR_TEST_CHECK(!jet.x && !jet.y && jet.z == -FP8_ONE, "zero angles launch straight back");
+	static const struct
+	{
+		int cosine, sine;
+		int x, z;
+	} views[] = {{-1, 0, -10, -59}, {1, 0, 10, 59}, {0, 1, 59, -10}, {0, -1, -59, 10}};
+	for (size_t i = 0; i < len(views); i++)
+	{
+		int c = views[i].cosine * FP_ONE, s = views[i].sine * FP_ONE;
+		struct Instance kart = {.matrix = {.m = {{c, 0, -s}, {0, -FP_ONE, 0}, {-s, 0, -c}}},
+		                        .scale = {FP_ONE, FP_ONE, FP_ONE}};
+		struct Instance flame = {0};
+		struct Driver driver = {.instSelf = &kart};
+		VehGteSetRotTransMatrix(&kart.matrix);
+		VehTurbo_PoseFlame(&driver, &flame, 0, &layout, TURBO_FIRE_SIZE_MAX);
+		VECTOR smoke = ModelAttachment_Offset(&kart.matrix, kart.scale, VehExhaust_Anchor(&layout, 0, true), FRACTIONAL_BITS_8);
+		CTR_TEST_CHECK(smoke.vx == views[i].x * FP8_ONE && smoke.vy == -43 * FP8_ONE && smoke.vz == views[i].z * FP8_ONE,
+		               "rear, front and both sides transform the same local outlet");
+		CTR_TEST_CHECK(smoke.vx == flame.matrix.t[0] * FP8_ONE && smoke.vy == flame.matrix.t[1] * FP8_ONE &&
+		               smoke.vz == flame.matrix.t[2] * FP8_ONE, "flame and smoke start together in every view");
+	}
+}
+
+static void TestSmokeLift(void)
+{
+	for (int preview = 0; preview <= 1; preview++)
+	{
+		struct ParticleAxis y = {.startVal = 1000 - 20, .velocity = 20, .accel = -FP8_ONE};
+		VehExhaust_ApplyLift(&y, preview);
+		y.startVal += y.velocity;
+		y.velocity += y.accel;
+		CTR_TEST_CHECK(y.startVal == 1000 && y.velocity == 20, "lift preserves the origin and launch direction");
+		y.startVal += y.velocity;
+		y.velocity += y.accel;
+		CTR_TEST_CHECK(y.startVal == 1020 && y.velocity == 20 + (preview ? -FP8_ONE : FP8_ONE),
+		               "smoke rises after the initial straight segment in both coordinate systems");
+	}
+}
+
 int main(void)
 {
 	TestRetailOffsets();
+	TestOutletViews();
+	TestSmokeLift();
 	static struct Model custom, retail;
 	static struct Driver driver;
 	static struct Instance kart;
@@ -115,7 +164,9 @@ int main(void)
 	CTR_TEST_CHECK(flames[0].matrix.t[0] == 112 && flames[0].matrix.t[2] == -55 && flames[0].matrix.m[0][2] == -FP_ONE &&
 	               flames[1].matrix.t[0] == 80 && flames[1].matrix.m[1][2] == -FP_ONE, "independent local positions and tilt");
 	Vec3 velocity = VehExhaust_Velocity(&cache->exhausts, 0, FP8_ONE, -FP8_ONE);
-	CTR_TEST_CHECK(velocity.x == FP8_ONE && velocity.y == FP8_ONE && !velocity.z, "smoke follows the rotated jet");
+	CTR_TEST_CHECK(velocity.x == FP8_ONE && !velocity.y && !velocity.z, "a sideways jet has no built-in lift");
+	velocity = VehExhaust_Velocity(&cache->exhausts, 1, FP8_ONE, -FP8_ONE);
+	CTR_TEST_CHECK(!velocity.x && velocity.y == FP8_ONE && !velocity.z, "a vertical jet has no horizontal component");
 	Vec3 origin = VehExhaust_Position(&cache->exhausts, 1, &kart, true);
 	CTR_TEST_CHECK(origin.x == -20 * FP8_ONE && origin.y == 33 * FP8_ONE && origin.z == -40 * FP8_ONE,
 	               "authored smoke and flame origins agree");
