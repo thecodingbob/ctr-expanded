@@ -34,6 +34,10 @@ static struct
 
 static void LiveSplit_SendTime(void)
 {
+	if (!NativeLiveSplitClient_IsConnected())
+	{
+		return;
+	}
 	const unsigned int milliseconds = (unsigned int)(s_run.runMS % LIVESPLIT_MS_PER_SECOND);
 	const unsigned int totalSeconds = (unsigned int)(s_run.runMS / LIVESPLIT_MS_PER_SECOND);
 	const unsigned int totalMinutes = totalSeconds / LIVESPLIT_SECONDS_PER_MINUTE;

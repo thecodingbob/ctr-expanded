@@ -134,6 +134,12 @@ static void TestStart(void)
 	Step(FRAME_MS);
 	Step(FRAME_MS);
 	CTR_TEST_CHECK(Sent(START_COMMANDS), "starts once when connected and in control");
+	connected = false;
+	connectionDelay = 1;
+	Step(1000);
+	CTR_TEST_CHECK(s_run.runMS == 1000 + FRAME_MS && s_run.sentMS == FRAME_MS, "offline time accrues without sending");
+	Step(FRAME_MS);
+	CTR_TEST_CHECK(strcmp(lastTime, "0:00:01.066") == 0 && Sent(""), "reconnect updates time without restarting");
 }
 
 static void TestClock(void)
