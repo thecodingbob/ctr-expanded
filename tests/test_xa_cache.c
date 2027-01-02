@@ -2,7 +2,9 @@
 #include <platform/custom-characters/native_character_voice.c>
 #include <platform/native_audio.c>
 #include <platform/native_task.c>
+#include <game/CDSYS_XAFade.c>
 
+struct sData sdata_static;
 NativeConfig g_config;
 static int s_reads, s_rawReads;
 static bool s_stereoMusic;
@@ -145,6 +147,122 @@ int NativeDiscImage_ReadRawSectorsFrom(struct NativeDiscImage *reader, const str
 static const char *Override(int category, int track)
 {
 	return category == NATIVE_XA_GAME && track == 0 ? s_path : NULL;
+}
+
+static void TestVoiceFormatBoundary(void)
+{
+	enum { LIMIT = 16, READY = 19, COUNT = 20 };
+	static u8 disc[COUNT][XA_FORM2_SECTOR_SIZE];
+	for (int i = 0; i < COUNT; i++)
+	{
+		disc[i][0] = 1;
+		disc[i][1] = i == 0 || i == LIMIT || i == LIMIT + 1 ? 0 : 1;
+		disc[i][2] = i == READY ? 0 : 0x64;
+	}
+	struct NativeAudioXaSource source = {.interleavedVoice = true, .resident = disc[0],
+	                                     .sectorSize = XA_FORM2_SECTOR_SIZE, .totalSectors = COUNT};
+	const u8 formats[] = {1, 4};
+	for (size_t i = 0; i < sizeof(formats); i++)
+	{
+		disc[LIMIT][3] = formats[i];
+		struct NativeAudioXaPreparedStream clip;
+		if (!NativeAudio_PrepareXAStream(&source, 0, LIMIT, &clip)) { CtrTest_Bail("prepare mixed XA fixture"); }
+		CTR_TEST_CHECK(clip.sectorCount == 1 && clip.numChannels == 1 && clip.sampleRate == XA_SAMPLE_RATE_37800 &&
+		               clip.frameCount == XA_SECTOR_MAX_SAMPLES, "a stereo or half-rate tail cannot reinterpret earlier mono audio");
+		CTR_TEST_CHECK_EQ(clip.fadeFrame, 5632, "format boundary skips subsequent audio but retains the data callback at 19");
+		NativeAudio_XaPreparedStreamClose(&clip);
+	}
+}
+
+static void TestVoiceTiming(const char *path)
+{
+	CTR_TEST_SECTION("XA data callbacks and SPU half buffers");
+	TestVoiceFormatBoundary();
+	enum { LIMIT = 65, FIRST = 14, READY = 79, COUNT = 128, STEP = CDSYS_SPU_DECODED_HALF_SAMPLES };
+	struct NativeXaVoiceScan voice = {.timing.limit = LIMIT};
+	const u8 data[] = {1, 0, 0, 0}, audio[] = {1, FIRST, 0x64, 0};
+	const u8 foreign[] = {2, FIRST, 0xe4, 0}, unsupported[] = {1, FIRST, 0xe4, 0x10};
+	CTR_TEST_CHECK(NativeXaVoice_Observe(&voice, 0, foreign, FIRST) == XA_VOICE_SKIP &&
+	               NativeXaVoice_Observe(&voice, 1, unsupported, FIRST) == XA_VOICE_SKIP &&
+	               NativeXaVoice_Observe(&voice, FIRST, audio, FIRST) == XA_VOICE_COPY && voice.timing.first == FIRST,
+	               "an unrelated or unsupported EOF cannot start or close the selected voice");
+	NativeXaVoice_Observe(&voice, LIMIT, data, FIRST);
+	NativeXaVoice_Observe(&voice, LIMIT + 1, audio, FIRST);
+	CTR_TEST_CHECK_EQ(voice.timing.ready, 0, "data at the limit and later XA audio do not trigger CdReady");
+	NativeXaVoice_Observe(&voice, READY, data, FIRST);
+	CTR_TEST_CHECK_EQ(NativeXaVoice_FadeFrame(voice.timing), 19200, "Boost 1 fades on the first IRQ after the data callback");
+	struct NativeXaVoiceScan missing = {.timing.limit = LIMIT};
+	CTR_TEST_CHECK(NativeXaVoice_Observe(&missing, LIMIT + XA_VOICE_INTERLEAVE, audio, FIRST) == XA_VOICE_STOP &&
+	               missing.timing.ready == LIMIT + 1,
+	               "a continuous audio stream without CD markers cannot extend a voice indefinitely");
+
+	static u8 disc[COUNT][XA_FULL_SECTOR_SIZE];
+	for (int i = 0; i < COUNT; i++)
+	{
+		disc[i][16] = 1;
+		disc[i][17] = (u8)(i % 16);
+		disc[i][18] = i % 16 == 15 ? 0 : 0x64;
+	}
+	struct NativeAudioXaSource source = {.interleavedVoice = true, .resident = disc[0], .sectorSize = XA_FULL_SECTOR_SIZE,
+	                                     .sectorBase = 16, .totalSectors = COUNT};
+	struct NativeAudioXaPreparedStream prepared;
+	disc[62][18] |= XA_VOICE_EOF;
+	if (!NativeAudio_PrepareXAStream(&source, FIRST, LIMIT, &prepared)) { CtrTest_Bail("prepare early EOF fixture"); }
+	CTR_TEST_CHECK(prepared.fadeFrame == 19200 && prepared.sectorCount == 4,
+	               "EOF keeps its last audio sector, skips later audio and still observes the data sector at 79");
+	NativeAudio_XaPreparedStreamClose(&prepared);
+	disc[62][18] = 0x64;
+	if (!NativeAudio_PrepareXAStream(&source, FIRST, LIMIT, &prepared)) { CtrTest_Bail("prepare interleaved XA fixture"); }
+	CTR_TEST_CHECK(prepared.fadeFrame == 19200 && prepared.sectorCount == 6, "retail scan retains audio through the fade only");
+	NativeXaVoice_WriteTiming(prepared.sectors, voice.timing);
+	if (!SDL_SaveFile(path, prepared.sectors, (size_t)prepared.sectorCount * prepared.sectorSize)) { CtrTest_Bail("save timed XA clip"); }
+	NativeAudio_XaPreparedStreamClose(&prepared);
+	NativeAudio_LoadCharacterVoices(&path, 1);
+	NativeAudio_FinishCharacterVoices(true);
+	int volume = 255 << CDSYS_XA_VOLUME_SHIFT;
+	CTR_TEST_CHECK(NativeAudio_GetXATrackLength(NATIVE_XA_GAME, 0) == LIMIT &&
+	               NativeAudio_PlayXATrack(NATIVE_XA_GAME, 0, volume, volume) && s_audio.xaStream.fadeFrame == 19200 &&
+	               s_audio.xaStream.sectorCount == 6, "cached isolated XA keeps the retail cooldown and fade clock");
+	NativeAudio_LockOutput();
+	s_audio.xa.outputFrame = 19200 - 2;
+	NativeAudio_AdvanceXAOutputFrameNoLock();
+	CTR_TEST_CHECK_EQ(s_audio.xa.volumeLeft, volume, "CD gain holds until the IRQ");
+	NativeAudio_AdvanceXAOutputFrameNoLock();
+	CTR_TEST_CHECK_EQ(s_audio.xa.volumeRight, volume - CDSYS_XA_FADE_VOLUME_STEP, "first IRQ lowers gain once");
+	CTR_TEST_CHECK(s_audio.commonAttr.cd.volume.left == s_audio.xa.volumeLeft &&
+	               s_audio.commonAttr.cd.volume.right == s_audio.xa.volumeRight, "the IRQ also updates both SPU CD registers");
+	NativeAudio_SetXAVolume(volume, volume);
+	CTR_TEST_CHECK_EQ(s_audio.xa.volumeLeft, volume - CDSYS_XA_FADE_VOLUME_STEP, "a later pause cannot raise the fading gain");
+	for (int i = 0; i < 31 * STEP - 1; i++) { NativeAudio_AdvanceXAOutputFrameNoLock(); }
+	CTR_TEST_CHECK(s_audio.xa.active && s_audio.xa.volumeLeft == 896, "last nonzero step lasts a full half-buffer");
+	static struct GameTracker tracker;
+	sdata->gGT = &tracker;
+	tracker.frameTimer_MainFrame_ResetDB = 100;
+	sdata->XA_State = XA_FADING;
+	sdata->XA_VolumeBitshift = volume;
+	sdata->XA_VolumeDeduct = CDSYS_XA_FADE_VOLUME_STEP;
+	sdata->XA_MaxSampleVal = sdata->XA_MaxSampleValInArr = 123;
+	CDSYS_NativeUpdateXAFade(NativeAudio_IsXAPlaying(), 1);
+	CTR_TEST_CHECK(sdata->XA_State == XA_FADING && s_audio.xa.volumeLeft == 896,
+	               "a pause on the penultimate IRQ cannot raise gain or stop a live voice early");
+	NativeAudio_AdvanceXAOutputFrameNoLock();
+	CTR_TEST_CHECK(!s_audio.xa.active && !s_audio.xa.volumeRight, "the 32nd step stops playback without wrapping");
+	CDSYS_NativeUpdateXAFade(NativeAudio_IsXAPlaying(), 0);
+	CTR_TEST_CHECK(sdata->XA_State == XA_IDLE && sdata->XA_PauseFrame == 100 && !sdata->XA_VolumeBitshift &&
+	               !sdata->XA_MaxSampleVal && !sdata->XA_MaxSampleValInArr && !s_audio.xaStream.sectors,
+	               "the next tick releases the loading gate and clears the finished stream");
+	tracker.frameTimer_MainFrame_ResetDB++;
+	CDSYS_NativeUpdateXAFade(false, 0);
+	CTR_TEST_CHECK_EQ(sdata->XA_PauseFrame, 100, "idle ticks preserve the original pause frame");
+	NativeAudio_SpuSetCommonCDVolume(123, 456);
+	CTR_TEST_CHECK(s_audio.xa.volumeLeft == 123 && s_audio.xa.volumeRight == 456 &&
+	               s_audio.commonAttr.cd.volume.left == 123 && s_audio.commonAttr.cd.volume.right == 456,
+	               "an explicit SPU write preserves independent channel levels");
+	NativeAudio_UnlockOutput();
+	NativeAudio_LoadCharacterVoices(NULL, 0);
+	CTR_TEST_CHECK(NativeAudio_PlayXATrack(NATIVE_XA_GAME, 0, volume, volume) &&
+	               s_audio.xaStream.fadeFrame == 19200, "on-demand playback recovers the same IRQ as the cache");
+	NativeAudio_StopXA();
 }
 
 static void TestVoiceRefresh(void)
@@ -404,6 +522,9 @@ int main(int argc, char **argv)
 	               "refreshing the library invalidates the old clip even when its path is unchanged");
 	NativeAudio_LoadCharacterVoices(NULL, 0);
 	CTR_TEST_CHECK_EQ(NativeAudio_GetXATrackLength(NATIVE_XA_GAME, 0), 3, "the next roster drops the old custom clip and falls back");
+	CtrTestScratch_Open(directory, sizeof(directory), "test_xa_cache", "voice.xa");
+	TestVoiceTiming(s_path);
+	CtrTestScratch_Remove("test_xa_cache", "voice.xa");
 	CTR_TEST_SECTION("OtherFX samples used as queued character lines");
 	CtrTestScratch_Open(directory, sizeof(directory), "test_xa_cache", "voice.sfx");
 	NativeAudio_SetDeterministicRenderMode(1);

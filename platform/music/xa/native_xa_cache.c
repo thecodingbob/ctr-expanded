@@ -164,6 +164,8 @@ internal void NativeAudio_PreloadXaFile(struct NativeDiscImage *disc, struct XaV
 	if (!NativeAudio_BuildXAPath(path, sizeof(path), category, file, language) ||
 	    !NativeAudio_XaSourceOpenOn(path, disc, &source)) { return; }
 
+	source.interleavedVoice = category == NATIVE_XA_GAME;
+	if (source.interleavedVoice) { limit = NativeXaVoice_ScanLimit(limit); }
 	int count = limit < source.totalSectors ? limit : source.totalSectors;
 	u8 *bytes = malloc((size_t)count * source.sectorSize);
 	if (bytes != NULL && NativeAudio_XaSourceReadSectors(&source, 0, count, bytes))

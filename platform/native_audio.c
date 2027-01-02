@@ -8,6 +8,7 @@
 #include <platform/native_assets.h>
 #include <platform/native_task.h>
 #include <platform/native_xa_table.h>
+#include <platform/native_xa_voice.h>
 #include <platform/native_disc_image.h>
 #include <platform/native_log.h>
 #include <platform/config/native_config.h>
@@ -21,7 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define NATIVE_AUDIO_SAMPLE_RATE             44100
+#define NATIVE_AUDIO_SAMPLE_RATE             CDSYS_XA_SPU_RATE
 #define NATIVE_AUDIO_CHANNELS                2
 #define NATIVE_AUDIO_SPU_VOICE_COUNT         24
 // As long as the fade of the loading screen, at 44.1 kHz.
@@ -235,6 +236,8 @@ enum NativeAudioXaSourceKind
 // Temporary source used while building the selected track's compressed cache.
 struct NativeAudioXaSource
 {
+	bool interleavedVoice;
+	int fadeFrame;
 	u8 *sampleData;
 	int sampleRate;
 	const struct NativeAudioXaPreparedStream *cached;
@@ -250,6 +253,7 @@ struct NativeAudioXaSource
 
 struct NativeAudioXaPreparedStream
 {
+	int fadeFrame;
 	u8 *sectors;
 	int sectorSize;
 	int sectorBase;
@@ -264,6 +268,7 @@ struct NativeAudioXaPreparedStream
 // back whole-track decoded PCM caches.
 struct NativeAudioXaStream
 {
+	int fadeFrame;
 	u8 *sectors;
 	int sectorSize;
 	int sectorBase;
@@ -922,9 +927,27 @@ internal void NativeAudio_UpdateXAPositionFromOutputFrameNoLock(void)
 	s_audio.xa.positionFp = ((s_audio.xa.outputFrame * (u64)s_audio.xa.sampleRate) << NATIVE_AUDIO_FP_SHIFT) / NATIVE_AUDIO_SAMPLE_RATE;
 }
 
+internal void NativeAudio_SetCDVolumeNoLock(s16 left, s16 right)
+{
+	s_audio.xa.volumeLeft = left;
+	s_audio.xa.volumeRight = right;
+	s_audio.commonAttr.cd.volume.left = left;
+	s_audio.commonAttr.cd.volume.right = right;
+	s_audio.commonAttr.mask |= SPU_COMMON_CDVOLL | SPU_COMMON_CDVOLR;
+}
+
 internal void NativeAudio_AdvanceXAOutputFrameNoLock(void)
 {
 	s_audio.xa.outputFrame++;
+	// Match the alternating capture-buffer IRQs even when game ticks are
+	// irregular. Checkpoints already retain the output cursor and CD volume.
+	int fade = s_audio.xaStream.fadeFrame;
+	if (fade && s_audio.xa.outputFrame >= (u64)fade && s_audio.xa.outputFrame % CDSYS_SPU_DECODED_HALF_SAMPLES == 0)
+	{
+		NativeAudio_SetCDVolumeNoLock((s16)SDL_max(0, s_audio.xa.volumeLeft - CDSYS_XA_FADE_VOLUME_STEP),
+		                              (s16)SDL_max(0, s_audio.xa.volumeRight - CDSYS_XA_FADE_VOLUME_STEP));
+		if (!s_audio.xa.volumeLeft && !s_audio.xa.volumeRight) { s_audio.xa.active = 0; }
+	}
 	u64 outputFrameCount = NativeAudio_GetXAOutputFrameCount(s_audio.xa.frameCount, s_audio.xa.sampleRate);
 	if ((outputFrameCount > 0) && (s_audio.xa.outputFrame >= outputFrameCount))
 	{
@@ -1721,16 +1744,6 @@ internal int NativeAudio_GetXASectorLayout(int byteCount, int *sectorSizeOut, in
 	return *totalSectorsOut > 0;
 }
 
-internal int NativeAudio_IsXAAudioSector(const u8 *sector, int sectorBase, int channelFilter)
-{
-	const u8 *header = &sector[sectorBase];
-	int subMode = header[2];
-	int coding = header[3];
-	int bpsBits = (coding >> 4) & 0x03;
-
-	return ((subMode & 0x04) != 0) && (header[0] == 1) && (header[1] == channelFilter) && (bpsBits == 0);
-}
-
 internal int NativeAudio_DecodeXA28Nibbles(const u8 *sector, int frameOff, int block, int nibble, int channel, struct NativeAudioXaDecodeState *state,
                                            struct NativeAudioPcmBuffer *out)
 {
@@ -1969,7 +1982,6 @@ internal int NativeAudio_FindCachedVoice(int language, int category, int track, 
    blocks and pitch, and report duration in the same sector units as XA. */
 static int NativeAudio_OpenCharacterSample(const char *path, struct NativeAudioXaTrackInfo *info, struct NativeAudioXaSource *source)
 {
-	enum { SECTORS_PER_SECOND = 150 };
 	struct NativeCharacterVoiceSample sample;
 	if (!NativeCharacterLibrary_ReadVoiceFile(path, &sample)) { return 0; }
 	if (!sample.pitch || sample.pitch > NATIVE_AUDIO_PITCH_STEP_MAX)
@@ -1989,7 +2001,7 @@ static int NativeAudio_OpenCharacterSample(const char *path, struct NativeAudioX
 	source->totalSectors = (int)(sample.size / NATIVE_AUDIO_ADPCM_BLOCK_BYTES);
 	source->sampleRate = (int)(((u32)sample.pitch * NATIVE_AUDIO_SAMPLE_RATE) >> NATIVE_AUDIO_PITCH_SAMPLE_SHIFT);
 	int frames = source->totalSectors * NATIVE_AUDIO_ADPCM_SAMPLES_PER_BLOCK;
-	*info = (struct NativeAudioXaTrackInfo){.numSectors = (frames * SECTORS_PER_SECOND + source->sampleRate - 1) / source->sampleRate};
+	*info = (struct NativeAudioXaTrackInfo){.numSectors = (frames * CDSYS_XA_SECTOR_RATE + source->sampleRate - 1) / source->sampleRate};
 	return 1;
 }
 
@@ -2010,13 +2022,19 @@ internal int NativeAudio_OpenCharacterFile(const char *path, struct NativeAudioX
 	source->kind = NATIVE_AUDIO_XA_SOURCE_HOST_FILE;
 	u8 sector[XA_FULL_SECTOR_SIZE];
 	if (!NativeAudio_XaSourceReadSectors(source, 0, 1, sector) ||
-	    !NativeAudio_IsXAAudioSector(sector, source->sectorBase, sector[source->sectorBase + 1]))
+	    !NativeXA_IsAudioSector(sector + source->sectorBase, sector[source->sectorBase + 1]))
 	{
 		NativeAudio_XaSourceClose(source);
 		return 0;
 	}
 	info->channelFilter = sector[source->sectorBase + 1];
 	info->numSectors = source->totalSectors;
+	struct NativeXaVoiceTiming timing;
+	if (source->sectorSize == XA_FULL_SECTOR_SIZE && NativeXaVoice_ReadTiming(sector, &timing))
+	{
+		info->numSectors = timing.limit;
+		source->fadeFrame = NativeXaVoice_FadeFrame(timing);
+	}
 	info->fileNumber = 0;
 	return 1;
 }
@@ -2053,6 +2071,7 @@ internal int NativeAudio_ResolveRetailXATrack(int category, int track, struct Na
 		    NativeAudio_BuildXAPath(path, sizeof(path), category, info->fileNumber, language) &&
 		    NativeAudio_XaSourceOpenOn(path, NativeAudio_VoiceDisc(language), source))
 		{
+			source->interleavedVoice = category == NATIVE_XA_GAME;
 			return 1;
 		}
 		if (language == 1 || localizedOnly)
@@ -2123,7 +2142,9 @@ internal int NativeAudio_PrepareXAStream(struct NativeAudioXaSource *src, int ch
 		return 1;
 	}
 
-	int sectorsToScan = maxSectors < src->totalSectors ? maxSectors : src->totalSectors;
+	struct NativeXaVoiceScan voice = {.timing.limit = maxSectors};
+	int scan = src->interleavedVoice ? NativeXaVoice_ScanLimit(maxSectors) : maxSectors;
+	int sectorsToScan = src->fadeFrame ? src->totalSectors : SDL_min(scan, src->totalSectors);
 
 	u8 *block = src->resident ? NULL : malloc((size_t)XA_READ_BLOCK_SECTORS * XA_FULL_SECTOR_SIZE);
 	if (!src->resident && block == NULL)
@@ -2149,12 +2170,18 @@ internal int NativeAudio_PrepareXAStream(struct NativeAudioXaSource *src, int ch
 		}
 		const u8 *sectorBuf = src->resident ? src->resident + (size_t)sector * src->sectorSize :
 		                                     block + (size_t)blockIndex * src->sectorSize;
-		if (!NativeAudio_IsXAAudioSector(sectorBuf, src->sectorBase, channelFilter))
+		const u8 *header = sectorBuf + src->sectorBase;
+		if (src->interleavedVoice)
+		{
+			enum NativeXaVoiceAction action = NativeXaVoice_Observe(&voice, sector, header, channelFilter);
+			if (action == XA_VOICE_STOP) { break; }
+			if (action == XA_VOICE_SKIP) { continue; }
+		}
+		else if (!NativeXA_IsAudioSector(header, channelFilter))
 		{
 			continue;
 		}
 
-		const u8 *header = &sectorBuf[src->sectorBase];
 		sampleRate = (((header[3] >> 2) & 0x03) == 0) ? XA_SAMPLE_RATE_37800 : XA_SAMPLE_RATE_18900;
 		numChannels = ((header[3] & 0x03) != 0) ? 2 : 1;
 
@@ -2196,6 +2223,7 @@ internal int NativeAudio_PrepareXAStream(struct NativeAudioXaSource *src, int ch
 
 		memcpy(&prepared->sectors[(size_t)audioSectors * (size_t)src->sectorSize], sectorBuf, (size_t)src->sectorSize);
 		audioSectors++;
+		if (voice.channelEnded && voice.timing.ready) { break; }
 	}
 
 	free(block);
@@ -2225,6 +2253,7 @@ internal int NativeAudio_PrepareXAStream(struct NativeAudioXaSource *src, int ch
 	prepared->sectorSize = src->sectorSize;
 	prepared->sectorBase = src->sectorBase;
 	prepared->sectorCount = audioSectors;
+	prepared->fadeFrame = src->interleavedVoice ? NativeXaVoice_FadeFrame(voice.timing) : src->fadeFrame;
 	prepared->frameCount = audioSectors * framesPerSector;
 	prepared->sampleRate = sampleRate;
 	prepared->numChannels = numChannels;
@@ -2240,6 +2269,7 @@ internal void NativeAudio_XaStreamStartNoLock(struct NativeAudioXaPreparedStream
 	memset(xs, 0, sizeof(*xs));
 
 	xs->sectors = prepared->sectors;
+	xs->fadeFrame = prepared->fadeFrame;
 	xs->sectorSize = prepared->sectorSize;
 	xs->sectorBase = prepared->sectorBase;
 	xs->sectorCount = prepared->sectorCount;
@@ -3631,13 +3661,7 @@ void NativeAudio_SpuSetCommonCDMix(s32 enabled)
 void NativeAudio_SpuSetCommonCDVolume(s16 left, s16 right)
 {
 	NativeAudio_LockOutput();
-
-	s_audio.xa.volumeLeft = left;
-	s_audio.xa.volumeRight = right;
-	s_audio.commonAttr.cd.volume.left = left;
-	s_audio.commonAttr.cd.volume.right = right;
-	s_audio.commonAttr.mask |= SPU_COMMON_CDVOLL | SPU_COMMON_CDVOLR;
-
+	NativeAudio_SetCDVolumeNoLock(left, right);
 	NativeAudio_UnlockOutput();
 }
 
@@ -3680,11 +3704,13 @@ void NativeAudio_SetXAVolume(int volumeLeft, int volumeRight)
 {
 	NativeAudio_LockOutput();
 
-	s_audio.xa.volumeLeft = (s16)volumeLeft;
-	s_audio.xa.volumeRight = (s16)volumeRight;
-	s_audio.commonAttr.cd.volume.left = (s16)volumeLeft;
-	s_audio.commonAttr.cd.volume.right = (s16)volumeRight;
-	s_audio.commonAttr.mask |= SPU_COMMON_CDVOLL | SPU_COMMON_CDVOLR;
+	// A game-tick pause request must not bring a fading CD channel back up.
+	if (s_audio.xaStream.fadeFrame && s_audio.xa.outputFrame >= (u64)s_audio.xaStream.fadeFrame)
+	{
+		volumeLeft = SDL_min(volumeLeft, s_audio.xa.volumeLeft);
+		volumeRight = SDL_min(volumeRight, s_audio.xa.volumeRight);
+	}
+	NativeAudio_SetCDVolumeNoLock((s16)volumeLeft, (s16)volumeRight);
 
 	NativeAudio_UnlockOutput();
 }
@@ -3745,11 +3771,7 @@ internal int NativeAudio_PlayXATrackInternal(int categoryID, int xaID, int volum
 	s_audio.xa.positionFp = 0;
 	s_audio.xa.outputFrame = 0;
 	s_audio.xa.stepFp = (u32)(((u64)prepared.sampleRate << NATIVE_AUDIO_FP_SHIFT) / NATIVE_AUDIO_SAMPLE_RATE);
-	s_audio.xa.volumeLeft = (s16)volumeLeft;
-	s_audio.xa.volumeRight = (s16)volumeRight;
-	s_audio.commonAttr.cd.volume.left = (s16)volumeLeft;
-	s_audio.commonAttr.cd.volume.right = (s16)volumeRight;
-	s_audio.commonAttr.mask |= SPU_COMMON_CDVOLL | SPU_COMMON_CDVOLR;
+	NativeAudio_SetCDVolumeNoLock((s16)volumeLeft, (s16)volumeRight);
 	s_audio.xa.active = 1;
 
 	NativeAudio_UnlockOutput();
@@ -3821,11 +3843,7 @@ int NativeAudio_PlayXAFile(const char *relativePath, int channelFilter, int volu
 	s_audio.xa.positionFp = 0;
 	s_audio.xa.outputFrame = 0;
 	s_audio.xa.stepFp = (u32)(((u64)prepared.sampleRate << NATIVE_AUDIO_FP_SHIFT) / NATIVE_AUDIO_SAMPLE_RATE);
-	s_audio.xa.volumeLeft = (s16)volumeLeft;
-	s_audio.xa.volumeRight = (s16)volumeRight;
-	s_audio.commonAttr.cd.volume.left = (s16)volumeLeft;
-	s_audio.commonAttr.cd.volume.right = (s16)volumeRight;
-	s_audio.commonAttr.mask |= SPU_COMMON_CDVOLL | SPU_COMMON_CDVOLR;
+	NativeAudio_SetCDVolumeNoLock((s16)volumeLeft, (s16)volumeRight);
 	s_audio.xa.active = 1;
 
 	NativeAudio_UnlockOutput();

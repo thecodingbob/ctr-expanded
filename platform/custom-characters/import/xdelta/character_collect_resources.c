@@ -2,6 +2,7 @@
    The independent disc reader never changes the live game's CD/audio streams. */
 #include "../../../custom-content/xdelta/patch_disc.c"
 #include <platform/native_xa_table.h>
+#include <platform/native_xa_voice.h>
 
 enum { CHARACTER_IMPORT_ICON_BYTES = NATIVE_CHARACTER_ICON_WIDTH * NATIVE_CHARACTER_ICON_HEIGHT / 2,
        CHARACTER_IMPORT_PALETTE_BYTES = 32, CHARACTER_IMPORT_XA_LIMIT = 32 * 1024 * 1024,
@@ -155,7 +156,7 @@ static int CharacterResource_VoiceTrack(const struct CharacterResourceVoices *vo
 	return voices->first >= 0 ? voices->first + role : CharacterResource_VoiceID(voices->source, role);
 }
 
-struct CharacterResourceXA { unsigned char *bytes; size_t size, capacity; };
+struct CharacterResourceXA { unsigned char *bytes; size_t size, declaredSize, capacity; };
 struct CharacterResourceXACache { struct CharacterResourceXA clip; bool read; };
 
 static struct CharacterResourceXA CharacterResource_ReadXA(const char *image, const unsigned char *xnf, size_t size,
@@ -164,7 +165,7 @@ static struct CharacterResourceXA CharacterResource_ReadXA(const char *image, co
 	struct CharacterResourceXA result = {0};
 	const unsigned char *entry = NativeXA_TrackEntry(xnf, size, 2, voiceID);
 	if (entry == NULL) { return result; }
-	unsigned int limit = NativeBytes_ReadLE16(entry + 2);
+	int limit = NativeBytes_ReadLE16(entry + 2);
 	if (entry[0] > 31 || limit == 0 || limit > INT16_MAX) { return result; }
 	char path[64];
 	SDL_snprintf(path, sizeof(path), "XA/ENG/GAME/S%02u.XA;1", entry[1]);
@@ -172,13 +173,16 @@ static struct CharacterResourceXA CharacterResource_ReadXA(const char *image, co
 	uint32_t lba, bytes;
 	if (disc == NULL) { return result; }
 	if (!PatchDisc_Find(disc, path, &lba, &bytes)) { fclose(disc); return result; }
-	uint32_t sectors = bytes % 2336 == 0 ? bytes / 2336 : (bytes + 2047) / 2048;
-	if (limit > sectors || (size_t)limit * PATCH_DISC_RAW_BYTES > CHARACTER_IMPORT_XA_LIMIT) { fclose(disc); return result; }
-	result.capacity = (size_t)limit * PATCH_DISC_RAW_BYTES;
+	uint32_t sectors = bytes % 2336 == 0 ? bytes / 2336 : bytes / 2048 + (bytes % 2048 != 0);
+	int scan = NativeXaVoice_ScanLimit(limit);
+	if ((uint32_t)limit > sectors) { fclose(disc); return result; }
+	if ((uint32_t)scan > sectors) { scan = (int)sectors; }
+	if (scan > CHARACTER_IMPORT_XA_LIMIT / PATCH_DISC_RAW_BYTES) { fclose(disc); return result; }
+	result.capacity = (size_t)scan * PATCH_DISC_RAW_BYTES;
 	result.bytes = malloc(result.capacity);
 	bool ok = result.bytes != NULL;
-	bool audioFound = false;
-	for (unsigned int i = 0; ok && i < limit; i++)
+	struct NativeXaVoiceScan voice = {.timing.limit = limit};
+	for (int i = 0; ok && i < scan; i++)
 	{
 		unsigned char sector[PATCH_DISC_RAW_BYTES];
 		uint64_t offset = ((uint64_t)lba + i) * PATCH_DISC_RAW_BYTES;
@@ -187,38 +191,48 @@ static struct CharacterResourceXA CharacterResource_ReadXA(const char *image, co
 		{
 			ok = false; break;
 		}
-		if (sector[17] != entry[0]) { continue; }
-		if (!audioFound && (sector[18] & 4) == 0) { continue; }
-		if ((sector[18] & 4) != 0)
-		{
-			if (sector[16] != 1 || (sector[19] & 0x30) != 0) { ok = false; break; }
-			audioFound = true;
-		}
+		enum NativeXaVoiceAction action = NativeXaVoice_Observe(&voice, i, sector + 16, entry[0]);
+		if (action == XA_VOICE_STOP) { break; }
+		if (action == XA_VOICE_SKIP) { continue; }
 		/* Disc position is not audio content. Canonicalize the MSF timestamp. */
 		memset(sector + 12, 0, 3);
 		memcpy(result.bytes + result.size, sector, sizeof(sector));
 		result.size += sizeof(sector);
+		if (i < limit) { result.declaredSize = result.size; }
+		if (voice.channelEnded && voice.timing.ready) { break; }
 	}
 	fclose(disc);
-	if (!ok || !audioFound || result.size == 0) { free(result.bytes); result = (struct CharacterResourceXA){0}; }
+	if (!ok || result.size == 0) { free(result.bytes); result = (struct CharacterResourceXA){0}; }
+	else { NativeXaVoice_WriteTiming(result.bytes, voice.timing); }
 	return result;
 }
 
-/* Padding and channel/file placement are not voice content. Compare only audio
-   sectors and the coding/termination information consumed by playback. */
+// A relocated data callback can change how many sectors the fade needs.
+// Compare the declared audio and the part of the tail both scans retained.
 static int CharacterResource_XAEqual(const struct CharacterResourceXA *a, const struct CharacterResourceXA *b)
 {
 	enum { XA_SOUND_BYTES = 18 * 128 };
-	size_t left = 0, right = 0;
-	for (;;)
+	struct NativeXaVoiceTiming ta, tb;
+	if (a->declaredSize != b->declaredSize) { return 0; }
+	bool differentWindow = false;
+	if (a->size && b->size && NativeXaVoice_ReadTiming(a->bytes, &ta) && NativeXaVoice_ReadTiming(b->bytes, &tb))
 	{
-		while (left < a->size && (a->bytes[left + 18] & 4) == 0) { left += PATCH_DISC_RAW_BYTES; }
-		while (right < b->size && (b->bytes[right + 18] & 4) == 0) { right += PATCH_DISC_RAW_BYTES; }
-		if (left == a->size || right == b->size) { return left == a->size && right == b->size; }
-		if ((a->bytes[left + 18] & 0x84) != (b->bytes[right + 18] & 0x84) || a->bytes[left + 19] != b->bytes[right + 19] ||
-		    memcmp(a->bytes + left + 24, b->bytes + right + 24, XA_SOUND_BYTES) != 0) { return 0; }
-		left += PATCH_DISC_RAW_BYTES; right += PATCH_DISC_RAW_BYTES;
+		if (ta.limit != tb.limit) { return 0; }
+		differentWindow = ta.ready != tb.ready || ta.first != tb.first;
 	}
+	size_t shared = SDL_min(a->size, b->size);
+	for (size_t offset = 0; offset < shared; offset += PATCH_DISC_RAW_BYTES)
+	{
+		const unsigned char *left = a->bytes + offset, *right = b->bytes + offset;
+		if ((left[18] & XA_VOICE_EOF) != (right[18] & XA_VOICE_EOF) || left[19] != right[19] ||
+		    memcmp(left + 24, right + 24, XA_SOUND_BYTES) != 0) { return 0; }
+	}
+	const struct CharacterResourceXA *longer = a->size > b->size ? a : b;
+	for (size_t offset = shared; !differentWindow && offset < longer->size; offset += PATCH_DISC_RAW_BYTES)
+	{
+		if (longer->bytes[offset + 18] & XA_VOICE_AUDIO) { return 0; }
+	}
+	return 1;
 }
 
 static int CharacterResource_VoicesChanged(const char *original, const char *patched,
@@ -233,6 +247,16 @@ static int CharacterResource_VoicesChanged(const char *original, const char *pat
 		struct CharacterResourceXA next = CharacterResource_ReadXA(patched, newXnf, newSize, id, cancel);
 		bool changed = next.bytes != NULL && (voices->first >= 0 || (old.bytes != NULL && !CharacterResource_XAEqual(&old, &next)));
 		free(old.bytes);
+		// Only the selected channel needs to survive until publication.
+		if (next.size && next.size < next.capacity)
+		{
+			unsigned char *trimmed = realloc(next.bytes, next.size);
+			if (trimmed)
+			{
+				next.bytes = trimmed;
+				next.capacity = next.size;
+			}
+		}
 		if (next.capacity <= CHARACTER_IMPORT_XA_LIMIT - cached)
 		{
 			cache[role].clip = next;
