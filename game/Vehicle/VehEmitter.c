@@ -95,12 +95,12 @@ enum
 };
 
 
-struct Particle *VehEmitter_Exhaust(struct Driver *d, VECTOR *exhaustPos, VECTOR *exhaustVel)
+static struct Particle *VehEmitter_Exhaust(struct Driver *d, VECTOR *exhaustPos, VECTOR *exhaustVel, int cameraID)
 {
 	int exhaustType;
 	struct ParticleEmitter *emSet;
-	u8 numPlyr;
 	struct Particle *p;
+	const bool preview = cameraID >= 0;
 
 	if (d->invisibleTimer != 0)
 	{
@@ -112,33 +112,22 @@ struct Particle *VehEmitter_Exhaust(struct Driver *d, VECTOR *exhaustPos, VECTOR
 		return 0;
 	}
 
-	emSet = &data.emSet_Exhaust_High[0];
-	numPlyr = GAME_TRACKER->numPlyrCurrGame;
-    if (!sdata->highDetailSplitScreenLevel) {
-      if (numPlyr >= 3)
-      {
-        CTR_PSX_FORGET_VALUE(emSet);
-        emSet = &data.emSet_Exhaust_Low[0];
-      }
-      else
-      {
-        CTR_PSX_FORGET_VALUE(emSet);
-        if (numPlyr >= 2)
-        {
-          emSet = &data.emSet_Exhaust_Med[0];
-        }
-      }
-    }
-
-	// NOTE(aalhendi): Converted bots retain a non-robot model index, so the
-	// runtime model identity is the retail discriminator for exhaust LOD.
-	if (d->instSelf->thread->modelIndex == DYNAMIC_ROBOT_CAR)
+	emSet = data.emSet_Exhaust_High;
+	if (!preview)
 	{
-		emSet = &data.emSet_Exhaust_Low[0];
+		const int players = GAME_TRACKER->numPlyrCurrGame;
+		if (d->instSelf->thread->modelIndex == DYNAMIC_ROBOT_CAR || (!sdata->highDetailSplitScreenLevel && players >= 3))
+		{
+			emSet = data.emSet_Exhaust_Low;
+		}
+		else if (!sdata->highDetailSplitScreenLevel && players == 2)
+		{
+			emSet = data.emSet_Exhaust_Med;
+		}
 	}
 	exhaustType = VEH_EMITTER_EXHAUST_ICON_LOW;
 
-	if (((d->instSelf->flags & SPLIT_LINE) != 0) && ((exhaustPos->vy - exhaustVel->vy) + d->posCurr.y < VEH_EMITTER_EXHAUST_WATER_Y_LIMIT))
+	if (!preview && ((d->instSelf->flags & SPLIT_LINE) != 0) && ((exhaustPos->vy - exhaustVel->vy) + d->posCurr.y < VEH_EMITTER_EXHAUST_WATER_Y_LIMIT))
 	{
 		// bubble texture
 		exhaustType = VEH_EMITTER_EXHAUST_ICON_WATER;
@@ -164,6 +153,11 @@ struct Particle *VehEmitter_Exhaust(struct Driver *d, VECTOR *exhaustPos, VECTOR
 	p->otIndexOffset = d->instSelf->depthBiasNormal;
 	p->owner.driverInst = d->instSelf;
 
+	if (preview)
+	{
+		p->driverID = (s8)cameraID;
+		return p;
+	}
 	if (exhaustType == VEH_EMITTER_EXHAUST_ICON_WATER)
 	{
 		p->funcPtr = Particle_FuncPtr_ExhaustUnderwater;
@@ -629,10 +623,9 @@ rumbleDone:
 	}
 }
 
-static void VehEmitter_EmitExhausts(struct Driver *driver)
+static void VehEmitter_EmitExhausts(struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID)
 {
 	const struct Instance *kart = driver->instSelf;
-	const struct VehExhaustLayout *layout = VehExhaust_Layout(driver);
 	const int count = VehExhaust_Count(layout);
 	if (!count) { return; }
 	const int up = VehPhysForce_ScaleValue(driver, VEH_EMITTER_EXHAUST_VEL_Y);
@@ -642,10 +635,17 @@ static void VehEmitter_EmitExhausts(struct Driver *driver)
 	{
 		VECTOR pos = VehExhaust_Transform(&kart->matrix, VehExhaust_Position(layout, i, kart, true));
 		VECTOR vel = VehExhaust_Transform(&kart->matrix, VehExhaust_Velocity(layout, i, up, back));
-		VehEmitter_Exhaust(driver, &pos, &vel);
+		VehEmitter_Exhaust(driver, &pos, &vel, cameraID);
 	}
 	// Custom outlet counts must not advance the shared particle stream.
-	if (layout) { GAME_TRACKER->deadcoed_struct = saved; }
+	if (layout || cameraID >= 0) { GAME_TRACKER->deadcoed_struct = saved; }
+}
+
+void VehEmitter_PreviewExhaust(struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID)
+{
+	struct Particle *previous = GAME_TRACKER->particleList_ordinary;
+	VehEmitter_EmitExhausts(driver, layout, cameraID);
+	Particle_UpdateNew(previous);
 }
 
 static inline void VehEmitter_Skidmarks(struct Instance *instanceArg, struct Driver *driverArg, TerrainFlags terrainFlags, u8 flagsArg)
@@ -1557,7 +1557,7 @@ skidAudioDone:
 		d->failedBoostExhaustTimer--;
 	}
 
-	VehEmitter_EmitExhausts(d);
+	VehEmitter_EmitExhausts(d, VehExhaust_Layout(d), -1);
 }
 
 exhaustDone:

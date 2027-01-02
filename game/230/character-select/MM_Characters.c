@@ -1,5 +1,6 @@
 #include <common.h>
 #include <character_defaults.h>
+#include <custom-characters/character_model_menu.h>
 #include <game/custom-characters/character_adventure.h>
 #include <custom-characters/character_resources.h>
 #include <widescreen.h>
@@ -999,7 +1000,6 @@ void MM_Characters_HideDrivers(void)
 // Spinning model in a framed window, presented like a 1P selection window. The
 // second viewport is used because the title scene draws only in the first one.
 // MM_Characters_ClosePreview restores the viewports and the instance's model.
-enum { MM_CHARACTER_PREVIEW_PLAYER = 1 };
 
 // Everything the preview changes, restored when it closes. The caller may then
 // release the previewed model's storage.
@@ -1036,7 +1036,9 @@ void MM_Characters_ClosePreview(void)
 	pb->pos = s_characterPreview.pos;
 	pb->rot = s_characterPreview.rot;
 	gGT->cameraDC[MM_CHARACTER_PREVIEW_PLAYER].cameraMode = s_characterPreview.cameraMode;
-	gGT->renderFlags = (gGT->renderFlags & ~RENDER_FLAG_TIRES) | (s_characterPreview.renderFlags & RENDER_FLAG_TIRES);
+	Particle_ClearLocal(inst, MM_CHARACTER_PREVIEW_PLAYER);
+	const u32 previewFlags = RENDER_FLAG_TIRES | RENDER_FLAG_PARTICLES;
+	gGT->renderFlags = (gGT->renderFlags & ~previewFlags) | (s_characterPreview.renderFlags & previewFlags);
 	inst->flags = s_characterPreview.flags;
 	inst->model = s_characterPreview.model;
 	inst->matrix = s_characterPreview.matrix;

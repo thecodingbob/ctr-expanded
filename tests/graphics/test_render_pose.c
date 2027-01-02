@@ -1,4 +1,5 @@
 #include <shared/ctr_test.h>
+#include <game/Vehicle/VehExhaust.h>
 #include <game/RenderBucket/RenderPoseCache.h>
 #include <game/RenderBucket/RenderFace.h>
 #include <game/RenderBucket/RenderFaceOrder.h>
@@ -523,9 +524,22 @@ static void TestHistory(void)
 	flame.current.matrix.t[1] = 22;
 	RenderHistory_AttachTurbo(&flame, &kart);
 	CTR_TEST_CHECK(flame.consecutive, "a new flame follows a moving kart immediately");
+	struct RenderHistorySlot outlets[VEH_EXHAUST_MAX] = {0};
+	for (int i = 0; i < VEH_EXHAUST_MAX; i++)
+	{
+		outlets[i].current.matrix.t[0] = kart.current.matrix.t[0] + i * 7 - 20;
+		outlets[i].current.matrix.t[1] = kart.current.matrix.t[1] + i * 3;
+		RenderHistory_AttachTurbo(&outlets[i], &kart);
+	}
 	for (int phase = 0; phase <= FP_ONE; phase += FP_ONE / 4)
 	{
 		const struct RenderPose car = RenderPose_Sample(&game, &kart.previous, &kart.current, phase);
+		for (int i = 0; i < VEH_EXHAUST_MAX; i++)
+		{
+			result = RenderPose_Sample(&game, &outlets[i].previous, &outlets[i].current, phase);
+			CTR_TEST_CHECK(result.matrix.t[0] == car.matrix.t[0] + i * 7 - 20 && result.matrix.t[1] == car.matrix.t[1] + i * 3,
+			               "each new flame keeps its own offset throughout the landing");
+		}
 		result = RenderPose_Sample(&game, &flame.previous, &flame.current, phase);
 		CTR_TEST_CHECK(result.matrix.t[0] == car.matrix.t[0] - 18 && result.matrix.t[1] == car.matrix.t[1] + 12,
 		               "the first flame stays at the exhaust throughout the landing");

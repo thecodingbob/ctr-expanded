@@ -127,6 +127,7 @@ Select a character to open its details, with its portrait:
 - **Engine** chooses the default engine class.
 - **Models** opens the model selector.
 - **Animations** opens the animation selector.
+- **Exhausts** adjusts the number, position and direction of the exhausts.
 - **Voices** opens the voice selector.
 - **Delete character** removes the character's directory after confirmation.
 
@@ -187,18 +188,18 @@ base character.
 
 ### Exhausts
 
-In the `[character]` section of `character.ini`, omit `exhausts` for the standard
-pair or use `exhausts = off` to hide exhaust smoke and turbo flames. Boost,
-sound and controller vibration still work. These settings follow the custom
-racing model. A retail fallback uses its own outlets.
+Open **Exhausts** in character management or during import review. Use Up and
+Down to select a row and Left and Right to adjust it. Hold a direction to
+repeat. Set **Count** from 0 to 6, then choose an **Outlet**. The title shows
+the selected outlet and total count. The preview emits the same smoke as
+a single-player race from every enabled outlet.
+Rotate the kart with the right stick or L1/R1 (left/right Shift by default)
+to check the alignment from the back and the side.
 
-For one to six outlets, separate them with `|`. Each outlet has five integers
-in the order `x,y,z,pitch,yaw`. For example, two outward-facing outlets
-at different heights can be written as
+Adjust X, Y, Z, Pitch and Yaw for each outlet. **Confirm** saves the whole
+draft. Back cancels it. **Restore defaults** previews the standard pair
+until you confirm. During import, confirming updates only the staged package.
 
-```ini
-exhausts = 18,48,-52,5,12|-18,50,-52,0,-12
-```
 
 Positions use local kart units from -255 to 255 before scaling. Positive Y
 points up and negative Z points back. Angles range from -180 to 180 degrees.

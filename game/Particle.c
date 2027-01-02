@@ -414,11 +414,34 @@ static void Particle_UpdateIconFrame(struct Particle *p, u16 flagsSetColor)
 	frameAxis->startVal = frame;
 }
 
-void Particle_UpdateList(struct Particle **listHead, struct Particle *p)
+static void Particle_Release(struct Particle **link)
+{
+	struct Particle *p = *link;
+	*link = p->next;
+	Particle_OnDestroy(p);
+	LIST_AddFront(&sdata->gGT->JitPools.particle.free, (struct Item *)p);
+	sdata->gGT->numParticles--;
+}
+
+void Particle_ClearLocal(const struct Instance *owner, int cameraID)
+{
+	struct Particle **link = &GAME_TRACKER->particleList_ordinary;
+	while (*link)
+	{
+		struct Particle *p = *link;
+		if (p->driverID == cameraID && (p->flagsSetColor & PARTICLE_SET_COLOR_FLAG_DRIVER_LOCAL) && p->owner.driverInst == owner)
+		{
+			Particle_Release(link);
+		}
+		else { link = &p->next; }
+	}
+}
+
+static void Particle_UpdateRange(struct Particle **listHead, struct Particle *p, const struct Particle *stop)
 {
 	struct Particle **link = listHead;
 
-	while (p != NULL)
+	while (p != stop && p != NULL)
 	{
 		struct Particle *next = p->next;
 		if (Chaos_ShouldFreezeParticle(p))
@@ -512,14 +535,23 @@ void Particle_UpdateList(struct Particle **listHead, struct Particle *p)
 		continue;
 
 	destroyParticle:
-		Particle_OnDestroy(p);
-		LIST_AddFront(&sdata->gGT->JitPools.particle.free, (struct Item *)p);
-		sdata->gGT->numParticles--;
-		*link = next;
+		Particle_Release(link);
 		p = next;
 	}
 }
 
+
+void Particle_UpdateList(struct Particle **listHead, struct Particle *p)
+{
+	Particle_UpdateRange(listHead, p, NULL);
+}
+
+// Effects emitted after the simulation tick still need their first integration.
+void Particle_UpdateNew(struct Particle *previousHead)
+{
+	struct Particle **head = &GAME_TRACKER->particleList_ordinary;
+	Particle_UpdateRange(head, *head, previousHead);
+}
 
 void Particle_UpdateAllParticles(void)
 {

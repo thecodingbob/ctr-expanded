@@ -372,6 +372,10 @@ ctr_add_test_suite(test_config_menu
     LIBRARIES ctr_migrations
 )
 
+if(UNIX)
+    target_link_libraries(test_config_menu PRIVATE m)
+endif()
+
 ctr_add_test_suite(test_scene SOURCES graphics/test_scene.c)
 ctr_add_test_suite(test_expanded_credits SOURCES test_expanded_credits.c LIBRARIES tomlc17)
 target_compile_definitions(test_expanded_credits PRIVATE CTR_CREDIT_FILE="${CMAKE_SOURCE_DIR}/resources/credits/expanded.toml")

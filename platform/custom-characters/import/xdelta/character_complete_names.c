@@ -62,7 +62,7 @@ enum ExpandedLngString NativeCharacterImport_NameAppended(struct NativeCharacter
 		if (CharacterNames_Taken(list, count, i, list[i])) { CharacterNames_Full(name, sizeof(name), metadata->base, list[i]); }
 		else { SDL_strlcpy(name, list[i], sizeof(name)); }
 		struct NativeCharacterImportFields fields = {name, metadata->shortName, metadata->author, metadata->base, metadata->mask,
-		                                             metadata->engine, metadata->wheels, metadata->mapColor, metadata->skinOf};
+		                                             metadata->engine, metadata->wheels, metadata->mapColor, metadata->skinOf, NULL};
 		if (!NativeCharacterImport_Update(batch, order[i], &fields, batch->items[order[i]].candidate.included)) { return LNG_EXPANDED_PATCH_WRITE_METADATA_FAILED; }
 		(*named)++;
 	}

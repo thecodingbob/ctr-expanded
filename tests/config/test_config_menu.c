@@ -603,6 +603,17 @@ struct Model *LOAD_GetCharacterModelCandidate(int baseID, const char *path, cons
 int NativeCharacterModel_AnimationCount(const char *path) { (void)path; return 0; }
 void LOAD_ReleaseCharacterModelCandidate(void) {}
 void MM_Characters_ClosePreview(void) {}
+static int s_previewOutlets;
+void VehEmitter_PreviewExhaust(struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID)
+{
+	CTR_TEST_CHECK(cameraID == MM_CHARACTER_PREVIEW_PLAYER && driver == s_tracker.drivers[cameraID], "smoke targets only the model preview");
+	s_previewOutlets = VehExhaust_Count(layout);
+}
+void Particle_ClearLocal(const struct Instance *owner, int cameraID)
+{
+	(void)owner; (void)cameraID;
+	s_previewOutlets = 0;
+}
 static int s_previewRotation;
 void MM_Characters_DrawPreview(const RECT *window, struct Model *model, bool wheels, int animation, int rotation)
 {
@@ -2824,6 +2835,72 @@ static int TestAnimationSave(const struct NativeCharacterMetadata *entry, int an
 	return 1;
 }
 
+static int TestRefuseExhaustSave(const struct NativeCharacterMetadata *edited)
+{
+	(void)edited;
+	return 0;
+}
+
+static void TestExhaustEditor(void)
+{
+	CTR_TEST_SECTION("exhaust preview, draft and save");
+	struct CharacterModelMenu menu = {0};
+	struct CharacterModelMenuSave save = {.exhausts = NativeCharacterLibrary_Save};
+	struct NativeCharacterMetadata entry = {0};
+	strcpy(entry.base, "polar");
+	struct GamepadBuffer *pad = &GAMEPADS->gamepad[0];
+	pad->stickRX = 128;
+	pad->buttonsHeldCurrFrame = 0;
+	MM_CharacterModels_Open(&menu, &entry, CHARACTER_MODEL_MENU_EXHAUSTS);
+	CTR_TEST_CHECK(menu.layout.count == 2 && !menu.exhausts.configured, "legacy outlets appear without an override");
+	int prepares = s_modelPrepares;
+	for (int i = 0; i < VEH_EXHAUST_MAX; i++) { MM_CharacterModels_Update(&menu, &entry, BTN_RIGHT, &save); }
+	CTR_TEST_CHECK(menu.layout.count == VEH_EXHAUST_MAX, "the count stops at six");
+	menu.row = EXHAUST_OUTLET;
+	MM_CharacterModels_Update(&menu, &entry, BTN_RIGHT, &save);
+	menu.row = EXHAUST_X;
+	int x = menu.exhausts.outlets[1].x;
+	MM_CharacterModels_Update(&menu, &entry, BTN_LEFT, &save);
+	menu.row = EXHAUST_YAW;
+	MM_CharacterModels_Update(&menu, &entry, BTN_RIGHT, &save);
+	CTR_TEST_CHECK(menu.layout.poses[1].position[0] == x - 1 && menu.layout.poses[1].rotation[0][2] < 0 &&
+	               menu.exhausts.outlets[0].yaw == 0 && !entry.exhausts.configured && s_modelPrepares == prepares,
+	               "adjusting one outlet updates only the draft without reloading the model");
+	struct Instance kart = {0};
+	struct Driver driver = {.instSelf = &kart};
+	struct Driver *previous = s_tracker.drivers[MM_CHARACTER_PREVIEW_PLAYER];
+	s_tracker.drivers[MM_CHARACTER_PREVIEW_PLAYER] = &driver;
+	s_previewOutlets = 0;
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlets == VEH_EXHAUST_MAX && (s_tracker.renderFlags & RENDER_FLAG_PARTICLES),
+	               "the preview emits racing smoke for all six draft outlets");
+	s_tracker.drivers[MM_CHARACTER_PREVIEW_PLAYER] = previous;
+	menu.row = EXHAUST_APPLY;
+	save.exhausts = TestRefuseExhaustSave;
+	CTR_TEST_CHECK(MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save) && menu.message && menu.exhausts.count == VEH_EXHAUST_MAX,
+	               "a failed write keeps the draft open");
+	save.exhausts = NativeCharacterLibrary_Save;
+	CTR_TEST_CHECK(!MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save) && s_characterFixture.exhausts.count == VEH_EXHAUST_MAX,
+	               "retry publishes all outlets");
+	MM_CharacterModels_Open(&menu, &entry, CHARACTER_MODEL_MENU_EXHAUSTS);
+	MM_CharacterModels_Update(&menu, &entry, BTN_LEFT, &save);
+	MM_CharacterModels_Update(&menu, &entry, BTN_LEFT, &save);
+	s_tracker.drivers[MM_CHARACTER_PREVIEW_PLAYER] = &driver;
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlets == 0, "zero immediately clears the previous smoke");
+	s_tracker.drivers[MM_CHARACTER_PREVIEW_PLAYER] = previous;
+	CTR_TEST_CHECK(!menu.layout.count && CharacterModels_Rows(&menu) == 3, "zero hides outlet fields");
+	MM_CharacterModels_Update(&menu, &entry, BTN_TRIANGLE, &save);
+	CTR_TEST_CHECK(s_characterFixture.exhausts.count == VEH_EXHAUST_MAX, "back cancels the draft");
+	MM_CharacterModels_Open(&menu, &s_characterFixture, CHARACTER_MODEL_MENU_EXHAUSTS);
+	menu.row = EXHAUST_RESET;
+	MM_CharacterModels_Update(&menu, &s_characterFixture, BTN_CROSS, &save);
+	CTR_TEST_CHECK(!menu.exhausts.configured && menu.layout.count == 2, "reset previews standard outlets");
+	menu.row = EXHAUST_APPLY;
+	MM_CharacterModels_Update(&menu, &s_characterFixture, BTN_CROSS, &save);
+	CTR_TEST_CHECK(!s_characterFixture.exhausts.configured, "applying defaults clears the override");
+}
+
 static void TestSharedCharacterModelMenu(void)
 {
 	CTR_TEST_SECTION("shared installed and import character model editor");
@@ -2836,7 +2913,7 @@ static void TestSharedCharacterModelMenu(void)
 	struct GamepadBuffer *pad = &GAMEPADS->gamepad[0];
 	pad->stickRX = 128;
 	pad->buttonsHeldCurrFrame = 0;
-	const struct CharacterModelMenuSave save = {TestModelSave, TestAnimationSave, NULL};
+	const struct CharacterModelMenuSave save = {TestModelSave, TestAnimationSave, NativeCharacterLibrary_Save, NULL};
 	CTR_TEST_CHECK(MM_CharacterModels_Open(&menu, entry, CHARACTER_MODEL_MENU_MODELS),
 	               "the shared model menu scans the staged package independently of the installed library");
 	MM_CharacterModels_Update(&menu, entry, BTN_RIGHT, &save);
@@ -2980,6 +3057,7 @@ int main(void)
 	TestTrackImportMenu();
 	TestCharacterManagementMenu();
 	TestSharedCharacterModelMenu();
+	TestExhaustEditor();
 	TestSharedCharacterVoiceMenu();
 	CTR_TEST_SECTION("Main-menu session");
 	TestSession(CONFIG_MENU_MAIN, MAIN_MENU);

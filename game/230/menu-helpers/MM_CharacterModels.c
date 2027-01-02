@@ -8,8 +8,9 @@
 #include <text/text_format.h>
 #include "MM_ContentMenu.c"
 #include "MM_PreviewPanel.c"
+#include "MM_CharacterExhaust.c"
 
-// The list scrolls, so both pages show as many rows as the animation page has
+// The list scrolls, so all pages show as many rows as the animation page has
 // and leave the same room to the preview.
 enum { CHARACTER_MODEL_MENU_FALLBACK = -1, CHARACTER_MODEL_MENU_VISIBLE_ROWS = NATIVE_CHARACTER_ANIMATIONS,
        CHARACTER_MODEL_MENU_LABEL_BYTES = 64, CHARACTER_MODEL_MENU_REST = -1 };
@@ -23,6 +24,7 @@ static const char *CharacterModels_PreviewPath(const struct NativeCharacterMetad
 
 static int CharacterModels_Rows(const struct CharacterModelMenu *menu)
 {
+	if (menu->page == CHARACTER_MODEL_MENU_EXHAUSTS) { return CharacterExhaust_Rows(menu); }
 	return menu->page == CHARACTER_MODEL_MENU_ANIMATIONS ? NATIVE_CHARACTER_ANIMATIONS : NATIVE_CHARACTER_MODEL_DETAILS;
 }
 
@@ -80,6 +82,21 @@ int MM_CharacterModels_Open(struct CharacterModelMenu *menu, const struct Native
 {
 	MM_CharacterModels_Close(menu);
 	menu->page = page;
+	if (page == CHARACTER_MODEL_MENU_EXHAUSTS)
+	{
+		CharacterExhaust_Load(menu, &entry->exhausts);
+		menu->rotation = FP_ONE / 2; // Start on the rear three-quarter view.
+		menu->previewBase = CustomCharacter_GetBaseID(entry->base);
+		const char *path = NULL;
+		for (int detail = 0; !path && detail < NATIVE_CHARACTER_RACER_DETAILS; detail++)
+		{
+			path = NativeCharacterLibrary_ModelPath(entry, detail);
+		}
+		menu->preview = LOAD_GetCharacterModelCandidate(menu->previewBase, path, NULL);
+		menu->previewWheels = CustomCharacter_HasWheels(entry);
+		menu->previewAnimation = CHARACTER_MODEL_MENU_REST;
+		return 1;
+	}
 	menu->models = NativeCharacterLibrary_ScanModels(entry);
 	if (menu->models == NULL) { return 0; }
 	const char *hi = NativeCharacterLibrary_ModelPath(entry, NATIVE_CHARACTER_MODEL_HI);
@@ -144,6 +161,7 @@ int MM_CharacterModels_Update(struct CharacterModelMenu *menu, const struct Nati
 	struct FullScreenMenu_Scroll scroll = CharacterModels_Scroll(menu);
 	FullScreenMenu_NavTapped(buttons, &scroll, &menu->row, CharacterModels_Rows(menu));
 	menu->firstRow = scroll.offset;
+	if (menu->page == CHARACTER_MODEL_MENU_EXHAUSTS) { return CharacterExhaust_Update(menu, entry, buttons, save); }
 	int direction = FullScreenMenu_ChoiceDirection(buttons);
 	if (direction != 0)
 	{
@@ -187,7 +205,8 @@ static void CharacterModels_DrawRow(const void *context, int row, int y, bool se
 {
 	(void)selected;
 	const struct CharacterModelsDraw *view = context;
-	if (view->menu->page == CHARACTER_MODEL_MENU_ANIMATIONS) { CharacterModels_DrawAnimationRow(view, row, y, ot); }
+	if (view->menu->page == CHARACTER_MODEL_MENU_EXHAUSTS) { CharacterExhaust_DrawRow(view->menu, row, y, ot); }
+	else if (view->menu->page == CHARACTER_MODEL_MENU_ANIMATIONS) { CharacterModels_DrawAnimationRow(view, row, y, ot); }
 	else { CharacterModels_DrawModelRow(view, row, y, ot); }
 }
 
@@ -201,8 +220,22 @@ void MM_CharacterModels_Draw(const struct CharacterModelMenu *menu, const struct
 	MM_Characters_DrawPreview(&window, menu->preview, menu->previewWheels, menu->previewAnimation, menu->rotation);
 	const struct FullScreenMenu_Scroll scroll = CharacterModels_Scroll(menu);
 	const struct CharacterModelsDraw view = {menu, entry};
-	int title = menu->page == CHARACTER_MODEL_MENU_ANIMATIONS ? LNG_EXPANDED_CHARACTERS_ANIMATIONS : LNG_EXPANDED_CHARACTERS_MODELS;
-	PreviewPanel_DrawList(LANG_GetString(title), &scroll, CharacterModels_Rows(menu),
+	static const int titles[] = {LNG_EXPANDED_CHARACTERS_MODELS, LNG_EXPANDED_CHARACTERS_ANIMATIONS, LNG_EXPANDED_CHARACTERS_EXHAUSTS};
+	const char *title = LANG_GetString(titles[menu->page]);
+	char numberedTitle[CHARACTER_MODEL_MENU_LABEL_BYTES];
+	if (menu->page == CHARACTER_MODEL_MENU_EXHAUSTS)
+	{
+		struct Driver *driver = gGT->drivers[MM_CHARACTER_PREVIEW_PLAYER];
+		if (menu->layout.count)
+		{
+			gGT->renderFlags |= RENDER_FLAG_PARTICLES;
+			VehEmitter_PreviewExhaust(driver, menu->exhausts.configured ? &menu->layout : NULL, MM_CHARACTER_PREVIEW_PLAYER);
+			snprintf(numberedTitle, sizeof(numberedTitle), "%s  %d/%d", title, menu->outlet + 1, menu->layout.count);
+			title = numberedTitle;
+		}
+		else { Particle_ClearLocal(driver->instSelf, MM_CHARACTER_PREVIEW_PLAYER); }
+	}
+	PreviewPanel_DrawList(title, &scroll, CharacterModels_Rows(menu),
 	    menu->row, CharacterModels_DrawRow, &view, gGT, ot);
 }
 #endif

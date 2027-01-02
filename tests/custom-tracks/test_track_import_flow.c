@@ -1108,6 +1108,14 @@ int main(void)
 	MM_ContentImport_GetCharacterReview(&characterView);
 	CTR_TEST_CHECK(characterView.modelsPage == NULL && characterView.row == CHARACTER_MENU_MODELS && s_discards == modelDiscards,
 	               "back from model editing returns to review without cancelling the batch");
+	s_characterReviewRow = CHARACTER_MENU_EXHAUSTS;
+	MM_ContentImport_Update(BTN_CROSS);
+	MM_ContentImport_GetCharacterReview(&characterView);
+	CTR_TEST_CHECK(characterView.modelsPage && characterView.modelsPage->page == CHARACTER_MODEL_MENU_EXHAUSTS,
+	               "import review opens the exhaust editor");
+	MM_ContentImport_Update(BTN_TRIANGLE);
+	CTR_TEST_CHECK(s_characterReviewRow == CHARACTER_MENU_EXHAUSTS && s_discards == modelDiscards,
+	               "leaving exhausts keeps the review selection and staged batch");
 	s_characterReviewRow = CHARACTER_MENU_STATUS;
 	MM_ContentImport_Update(BTN_CROSS);
 	CTR_TEST_CHECK(!s_characterCandidate.included, "character inclusion is independent of the track selection");

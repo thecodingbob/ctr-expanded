@@ -62,12 +62,23 @@ static void CharacterImportTest_Discovery(const char *root)
 	               "the package directory uses the normalized custom short name, and other models another identity");
 	char identity[NATIVE_CHARACTER_TEXT_BYTES];
 	SDL_strlcpy(identity, first->metadata.identity, sizeof(identity));
-	struct NativeCharacterImportFields fields = {"Edited", "ED", "Author", "papu", "uka", "max", "off", "FF8000", "polar"};
+	struct NativeCharacterImportFields fields = {"Edited", "ED", "Author", "papu", "uka", "max", "off", "FF8000", "polar", NULL};
 	CTR_TEST_CHECK(NativeCharacterImport_Update(batch, 0, &fields, true) &&
 	               strcmp(first->metadata.identity, identity) == 0 && strcmp(first->metadata.base, "papu") == 0 &&
 	               strcmp(first->metadata.mask, "uka") == 0 && strcmp(first->metadata.engine, "max") == 0 &&
 	               strcmp(first->metadata.skinOf, "polar") == 0 && first->sourceID == 0,
 	               "review saves the skin and other fields without changing stable identity or source grouping");
+	struct VehExhaustProfile profile = {.configured = true, .count = 1, .outlets = {{9, 40, -42, 3, 10}}};
+	fields.exhausts = &profile;
+	CTR_TEST_CHECK(NativeCharacterImport_Update(batch, 0, &fields, true) && first->metadata.exhausts.outlets[0].yaw == 10,
+	               "review writes the exhaust draft to the staged package");
+	profile.count = VEH_EXHAUST_MAX + 1;
+	CTR_TEST_CHECK(!NativeCharacterImport_Update(batch, 0, &fields, true) && first->metadata.exhausts.count == 1,
+	               "failed edits preserve the staged outlets");
+	profile = (struct VehExhaustProfile){0};
+	CTR_TEST_CHECK(NativeCharacterImport_Update(batch, 0, &fields, true) && !first->metadata.exhausts.configured,
+	               "review can restore standard outlets");
+	fields.exhausts = NULL;
 	fields.skinOf = "custom:parent";
 	CTR_TEST_CHECK(NativeCharacterImport_Update(batch, 0, &fields, true) && strcmp(first->metadata.skinOf, "custom:parent") == 0,
 	               "review accepts a custom parent identity");
@@ -76,7 +87,7 @@ static void CharacterImportTest_Discovery(const char *root)
 	               "review can make a skin standalone again");
 	fields.skinOf = "polar";
 	CTR_TEST_CHECK(NativeCharacterImport_Update(batch, 0, &fields, true), "review can restore the retail parent");
-	fields = (struct NativeCharacterImportFields){"Bad\nName", "", "", "polar", "aku", "speed", "", "", ""};
+	fields = (struct NativeCharacterImportFields){"Bad\nName", "", "", "polar", "aku", "speed", "", "", "", NULL};
 	CTR_TEST_CHECK(!NativeCharacterImport_Update(batch, 0, &fields, true) &&
 	               strcmp(first->metadata.name, "Edited") == 0 && strcmp(first->metadata.mask, "uka") == 0,
 	               "invalid review edits preserve the prepared metadata");

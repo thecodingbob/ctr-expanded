@@ -439,8 +439,16 @@ the character list reserves the portrait height plus five pixels per item.
 
 In both installed character editing and import review, move the right stick
 horizontally or hold L1/R1 (left/right Shift by default) to turn the Models
-and Animations previews. Releasing the controls holds the current view across
+and Animations previews and the Exhausts editor. Releasing the controls holds the current view across
 row and model changes. Reopening the page restores the starting angle.
+
+The Exhausts page uses the first assigned racing detail and the model
+candidate fallback. `MM_CharacterExhaust.c` prepares the outlet geometry on
+open and on edits. The preview uses the single-player exhaust emitter,
+restricted to the preview camera. Closing the preview releases its smoke
+and restores the previous particle rendering flag. Reset clears the
+override in the draft. Confirm publishes through the screen's save callback,
+while a failed write leaves the draft open for another attempt.
 
 The Models page moves its frame up with `FullScreenMenu_SetCenterY` and shows
 the highlighted detail through `MM_Characters_DrawPreview`, which presents a model

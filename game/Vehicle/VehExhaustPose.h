@@ -63,11 +63,17 @@ static inline int VehExhaust_Count(const struct VehExhaustLayout *layout)
 	return layout ? layout->count : VEH_EXHAUST_STANDARD;
 }
 
+static inline struct VehExhaustOutlet VehExhaust_StandardOutlet(int index)
+{
+	return (struct VehExhaustOutlet){.x = index ? -18 : 18, .y = 48, .z = -52};
+}
+
 // Retail smoke starts eight units above and four units behind the flame. Authored
 // positions are shared, retaining sub-unit precision for particle coordinates.
 static inline Vec3 VehExhaust_Position(const struct VehExhaustLayout *layout, int index, const struct Instance *kart, bool smoke)
 {
-	const int16_t standard[] = {index ? -18 : 18, smoke ? 56 : 48, smoke ? -56 : -52};
+	const struct VehExhaustOutlet outlet = VehExhaust_StandardOutlet(index);
+	const int16_t standard[] = {outlet.x, smoke ? 56 : outlet.y, smoke ? -56 : outlet.z};
 	const int16_t *p = layout ? layout->poses[index].position : standard;
 	const int shift = smoke ? FRACTIONAL_BITS - FRACTIONAL_BITS_8 : FRACTIONAL_BITS;
 	return (Vec3){kart->scale.x * p[0] >> shift, kart->scale.y * p[1] >> shift, kart->scale.z * p[2] >> shift};
