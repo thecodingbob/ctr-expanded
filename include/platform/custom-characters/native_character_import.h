@@ -28,10 +28,11 @@ struct NativeCharacterRetailSource
 	const char *mask, *engine;
 };
 
-/* Review-editable manifest text; every field is required. */
+/* Review-editable manifest text is required. Omit the exhausts pointer to preserve the staged profile. */
 struct NativeCharacterImportFields
 {
 	const char *name, *shortName, *author, *base, *mask, *engine, *wheels, *mapColor, *skinOf;
+	const struct VehExhaustProfile *exhausts;
 };
 
 /* Fills the source for a retail ID; false past the roster. Called from the import worker. */

@@ -127,6 +127,7 @@ Select a character to open its details, with its portrait:
 - **Engine** chooses the default engine class.
 - **Models** opens the model selector.
 - **Animations** opens the animation selector.
+- **Exhausts** adjusts the number, position and direction of the exhausts.
 - **Voices** opens the voice selector.
 - **Delete character** removes the character's directory after confirmation.
 
@@ -184,6 +185,60 @@ still on the podium. Graphics and grid options use the same detail rules for cus
 High Detail Split Screen uses high-detail models for the racers. Use Left and Right
 to choose any model file in the character's directory, or the fallback to the
 base character.
+
+### Exhausts
+
+Open **Exhausts** in character management or during import review.
+The list previews all outlets. Open a numbered outlet to isolate its effects.
+Press Square to cycle through **Both**, **Smoke** and **Fire**, including
+while adjusting position or rotation. The bottom hint lists all three modes.
+The preview starts with both effects and plays the turbo flame animation
+without boost audio or vibration.
+**Add** opens a new outlet and disappears at six. **Duplicate** copies both
+position and rotation and opens the copy. It is available below five outlets.
+**Delete** returns to the list. Deleting the last outlet turns exhausts off.
+
+Press Cross on **Position** or **Rotation** to enter direct adjustment.
+The highlighted numbers show the current values. Back from the outlet
+returns to the full preview.
+
+- **Position** uses the rear view as a fixed reference, even when you turn
+  the preview. Left increases X, right decreases X and up increases Y.
+  L2 moves toward the nose (+Z), R2 toward the rear (-Z).
+- **Rotation** aims the jet. Move the stick left or right to adjust the
+  horizontal angle (H) and up or down for the vertical angle (V).
+- **Flame shape** cycles with Left, Right or Cross and saves immediately.
+  **Auto** uses the outlet's position as seen from behind. Positive X selects
+  **Left**, negative X selects **Right**, and zero selects **Center**.
+  Choose a fixed shape to keep it when moving or duplicating the outlet.
+  Center makes the flame symmetric across its local midplane. Shape leaves
+  the smoke and launch angles unchanged.
+
+L1/R1 turn the kart even during adjustment. Press Cross again to save
+the field or Triangle to cancel the current adjustment. List changes
+and **Restore defaults** save immediately. Outside adjustment mode, the
+right stick turns the kart and Back goes up one level. During import,
+these changes affect only the staged package.
+
+On the default keyboard layout, use C to enter or accept, Z to cancel,
+the arrow keys to move or aim, left/right Ctrl for Z and left/right
+Shift to turn the view.
+
+Positions use local kart units from -255 to 255 before scaling. Positive Y
+points up and negative Z points back. Angles range from -180 to 180 degrees.
+For a custom outlet, H 0 and V 0 point straight back. Positive pitch raises
+the jet and positive yaw turns it toward positive X. The position sets the flame origin.
+Smoke starts 8 units above and 4 behind it in kart coordinates, with the
+standard 45-degree upward launch relative to the outlet orientation.
+The flame follows the outlet axis. Check depth from the side
+before setting the angles. **Restore defaults** brings back the original
+pair.
+In `character.ini`, `exhausts` under `[character]` accepts up to six outlets
+separated by `|`. Each uses `x,y,z,pitch,yaw` with an optional sixth field
+(`auto`, `left`, `center` or `right`). Five fields imply Auto. For example,
+`exhausts = 0,48,-52,0,0,center` defines a single centered flame.
+Use `off` for no outlets. An absent or malformed list uses the original
+pair with the retail mirroring.
 
 ## Troubleshooting
 

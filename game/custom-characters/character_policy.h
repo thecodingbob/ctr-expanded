@@ -216,6 +216,7 @@ static inline void CustomCharacter_MakeSelection(struct CustomCharacterSelection
 		const char *path = NativeCharacterLibrary_ModelPath(entry, detail);
 		snprintf(selection->modelPaths[detail], sizeof(selection->modelPaths[detail]), "%s", path != NULL ? path : "");
 	}
+	selection->exhausts = entry->exhausts;
 	memcpy(selection->animations, entry->animations, sizeof(selection->animations));
 	selection->voices = entry->voices;
 	selection->muteMissingVoices = entry->muteMissingVoices;

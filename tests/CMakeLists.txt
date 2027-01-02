@@ -118,12 +118,19 @@ ctr_add_test_suite(test_character_model
     LIBRARIES SDL3::SDL3
 )
 ctr_add_test_suite(test_character_import SOURCES custom-characters/test_character_import.c LIBRARIES SDL3::SDL3)
+ctr_add_test_suite(test_character_exhaust SOURCES custom-characters/test_character_exhaust.c)
+if(UNIX)
+    target_link_libraries(test_character_exhaust PRIVATE m)
+endif()
 ctr_add_test_suite(test_character_load
     SOURCES custom-characters/test_character_load.c
             ${CMAKE_SOURCE_DIR}/platform/custom-characters/native_character_model.c
             ${CMAKE_SOURCE_DIR}/platform/custom-characters/native_character_textures.c
             ${CMAKE_SOURCE_DIR}/platform/graphics/native_vram_extension.c
     LIBRARIES SDL3::SDL3)
+if(UNIX)
+    target_link_libraries(test_character_load PRIVATE m)
+endif()
 ctr_add_test_suite(test_vram_extension SOURCES graphics/test_vram_extension.c)
 ctr_add_test_suite(test_native_text_vertices SOURCES graphics/test_native_text_vertices.c)
 ctr_add_test_suite(test_slide_meter SOURCES hud/test_slide_meter.c)
@@ -364,6 +371,10 @@ ctr_add_test_suite(test_config_menu
     SOURCES config/test_config_menu.c
     LIBRARIES ctr_migrations
 )
+
+if(UNIX)
+    target_link_libraries(test_config_menu PRIVATE m)
+endif()
 
 ctr_add_test_suite(test_scene SOURCES graphics/test_scene.c)
 ctr_add_test_suite(test_expanded_credits SOURCES test_expanded_credits.c LIBRARIES tomlc17)

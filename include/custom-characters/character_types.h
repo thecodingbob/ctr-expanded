@@ -27,6 +27,7 @@ struct CustomCharacterSelection
 	// Minimap dot colour as 0xRRGGBB, when the character sets one.
 	bool hasMapColor;
 	unsigned mapColor;
+	struct VehExhaustProfile exhausts;
 };
 
 struct CustomCharacterModelCache
@@ -34,6 +35,8 @@ struct CustomCharacterModelCache
 	struct Model *model;
 	char identity[256];
 	bool attempted;
+	bool hasExhaustLayout;
+	struct VehExhaustLayout exhausts;
 	int detail;
 };
 

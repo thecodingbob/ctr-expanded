@@ -79,7 +79,7 @@ static int CharacterImportReview_Write(size_t index, const struct NativeCharacte
 {
 	const struct NativeCharacterImportFields fields = {.name = edited->name, .shortName = edited->shortName,
 	    .author = edited->author, .base = edited->base, .mask = edited->mask, .engine = edited->engine,
-	    .wheels = edited->wheels, .mapColor = edited->mapColor, .skinOf = edited->skinOf};
+	    .wheels = edited->wheels, .mapColor = edited->mapColor, .skinOf = edited->skinOf, .exhausts = &edited->exhausts};
 	return NativeContentImport_UpdateCharacter(index, &fields, included);
 }
 
@@ -117,6 +117,11 @@ static int ContentImport_SaveVoices(const struct NativeCharacterMetadata *entry,
 	return NativeContentImport_SetCharacterVoices(s_characterReviewIndex, source, muteMissing);
 }
 
+static int ContentImport_SaveExhausts(const struct NativeCharacterMetadata *edited)
+{
+	return CharacterImportReview_Write(s_characterReviewIndex, edited, NativeContentImport_Character(s_characterReviewIndex)->included);
+}
+
 static int ContentImport_SaveColor(const struct NativeCharacterMetadata *entry, const char *hex)
 {
 	struct NativeCharacterMetadata edited = *entry;
@@ -148,7 +153,7 @@ static void ContentImport_UpdateCharacter(u32 buttons)
 	}
 	if (s_characterReviewModelsOpen)
 	{
-		static const struct CharacterModelMenuSave save = {ContentImport_SaveModel, ContentImport_SaveAnimation, NULL};
+		static const struct CharacterModelMenuSave save = {ContentImport_SaveModel, ContentImport_SaveAnimation, ContentImport_SaveExhausts, NULL};
 		s_characterReviewModelsOpen = MM_CharacterModels_Update(&s_characterReviewModels, entry, buttons, &save) != 0;
 		return;
 	}
@@ -231,9 +236,11 @@ static void ContentImport_UpdateCharacter(u32 buttons)
 	{
 		s_characterReviewEditing = CharacterEdit_BeginText(entry, row);
 	}
-	else if (confirm && (row == CHARACTER_MENU_MODELS || row == CHARACTER_MENU_ANIMATIONS))
+	else if (confirm && (row == CHARACTER_MENU_MODELS || row == CHARACTER_MENU_ANIMATIONS || row == CHARACTER_MENU_EXHAUSTS))
 	{
-		enum CharacterModelMenuPage page = row == CHARACTER_MENU_MODELS ? CHARACTER_MODEL_MENU_MODELS : CHARACTER_MODEL_MENU_ANIMATIONS;
+		enum CharacterModelMenuPage page = CHARACTER_MODEL_MENU_MODELS;
+		if (row == CHARACTER_MENU_ANIMATIONS) { page = CHARACTER_MODEL_MENU_ANIMATIONS; }
+		if (row == CHARACTER_MENU_EXHAUSTS) { page = CHARACTER_MODEL_MENU_EXHAUSTS; }
 		s_characterReviewModelsOpen = MM_CharacterModels_Open(&s_characterReviewModels, entry, page) != 0;
 		if (!s_characterReviewModelsOpen) { s_contentImportMessage = LNG_EXPANDED_CHARACTERS_MODELS_FAILED; }
 	}

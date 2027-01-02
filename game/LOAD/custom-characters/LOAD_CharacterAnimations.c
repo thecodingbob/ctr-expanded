@@ -13,9 +13,7 @@
 #include <math.h>
 #include <stdlib.h>
 
-// Command-list words: the terminator, and the flag of a command reusing a cached vertex.
-static const u32 CHARACTER_ANIM_COMMAND_END = 0xffffffffu;
-static const u32 CHARACTER_ANIM_COMMAND_CACHED = 0x04000000u;
+#include "../LOAD_ModelVertexCount.h"
 
 enum
 {
@@ -85,18 +83,6 @@ static struct ModelFrame *CharacterAnim_RestFrame(const struct ModelHeader *head
 }
 
 // Vertices the command list reads from each frame; cached commands reuse one.
-static int CharacterAnim_VertexCount(const struct ModelHeader *header)
-{
-	const u32 *command = (const u32 *)(uintptr_t)header->ptrCommandList;
-	if (command == NULL) { return 0; }
-	int count = 0;
-	for (command++; *command != CHARACTER_ANIM_COMMAND_END; command++)
-	{
-		if ((*command >> 16) != 0 && (*command & CHARACTER_ANIM_COMMAND_CACHED) == 0) { count++; }
-	}
-	return count;
-}
-
 static int CharacterAnim_SignExtend(u32 value, int bits)
 {
 	int shift = 32 - bits;
@@ -207,7 +193,7 @@ static enum CharacterAnimSource CharacterAnim_Resolve(const struct ModelHeader *
 {
 	if (choice == NATIVE_CHARACTER_SOURCE_CUSTOM && CharacterAnim_Get(header, animation) != NULL) { return CHARACTER_ANIM_CUSTOM; }
 	if (choice == NATIVE_CHARACTER_SOURCE_FALLBACK && CharacterAnim_Get(retail, animation) != NULL &&
-	    CharacterAnim_CountFits(CharacterAnim_VertexCount(retail))) { return CHARACTER_ANIM_FALLBACK; }
+	    CharacterAnim_CountFits(LOAD_ModelVertexCount(retail))) { return CHARACTER_ANIM_FALLBACK; }
 	return CHARACTER_ANIM_OFF;
 }
 
@@ -227,7 +213,7 @@ static bool CharacterAnim_Rebuilds(const struct ModelHeader *header, const struc
 		enum CharacterAnimSource source = CharacterAnim_Resolve(header, retail, animation, choices[animation]);
 		rebuilds = source == CHARACTER_ANIM_FALLBACK || (source == CHARACTER_ANIM_OFF && own);
 	}
-	return rebuilds && CharacterAnim_CountFits(CharacterAnim_VertexCount(header));
+	return rebuilds && CharacterAnim_CountFits(LOAD_ModelVertexCount(header));
 }
 
 static const struct ModelAnim *CharacterAnim_Source(const struct ModelHeader *header, const struct ModelHeader *retail,
@@ -245,7 +231,7 @@ static int CharacterAnim_SourceFrames(const struct ModelAnim *anim)
 static int CharacterAnim_HeaderBytes(const struct ModelHeader *header, const struct ModelHeader *retail, const unsigned char *choices)
 {
 	if (!CharacterAnim_Rebuilds(header, retail, choices)) { return 0; }
-	int frameBytes = CharacterAnim_FrameBytes(CharacterAnim_VertexCount(header));
+	int frameBytes = CharacterAnim_FrameBytes(LOAD_ModelVertexCount(header));
 	int bytes = NATIVE_CHARACTER_ANIMATIONS * (int)sizeof(struct ModelAnim *);
 	for (int animation = 0; animation < NATIVE_CHARACTER_ANIMATIONS; animation++)
 	{
@@ -326,7 +312,7 @@ static bool CharacterAnim_PrepareDetail(struct CharacterAnimDetail *detail, cons
                                         const struct ModelHeader *retail, bool transfers)
 {
 	*detail = (struct CharacterAnimDetail){.header = header, .retail = retail, .scale = header->scale,
-	                                       .count = CharacterAnim_VertexCount(header)};
+	                                       .count = LOAD_ModelVertexCount(header)};
 	detail->rest = malloc(detail->count * sizeof(*detail->rest));
 	detail->points = malloc(detail->count * sizeof(*detail->points));
 	if (detail->rest == NULL || detail->points == NULL) { return false; }
@@ -334,7 +320,7 @@ static bool CharacterAnim_PrepareDetail(struct CharacterAnimDetail *detail, cons
 	const struct ModelFrame *rest = CharacterAnim_RestFrame(header, &deltas);
 	CharacterAnim_Decode(rest, deltas, detail->count, &detail->scale, detail->rest);
 	if (!transfers) { return true; }
-	detail->retailCount = CharacterAnim_VertexCount(retail);
+	detail->retailCount = LOAD_ModelVertexCount(retail);
 	detail->retailRest = malloc(detail->retailCount * sizeof(*detail->retailRest));
 	detail->retailFrame = malloc(detail->retailCount * sizeof(*detail->retailFrame));
 	detail->neighbours = malloc(detail->count * sizeof(*detail->neighbours));

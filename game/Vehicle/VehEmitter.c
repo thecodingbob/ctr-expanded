@@ -1,4 +1,5 @@
 #include "VehCommon.h"
+#include "VehExhaustPose.h"
 #include <platform/config/native_config.h>
 #include <platform/graphics/native_draw_distance.h>
 
@@ -17,8 +18,6 @@
 #define VEH_EMITTER_MUL_RAW(lhs, rhs)                                           ((void)0)
 #define VEH_EMITTER_READ_LO(result)                                             ((void)(result))
 #define VEH_EMITTER_HILO_DELAY()                                                ((void)0)
-#define VEH_EMITTER_STORE_MAC_DIRECT(out)                                       CTR_GteStoreMAC((s32 *)(out))
-#define VEH_EMITTER_STORE_EXHAUST_VELOCITY(out)                                 VehEmitter_StoreMAC(&(out)->vx)
 #define VEH_EMITTER_ZERO_AFTER_LOAD(value, dependency)                          ((value) = 0)
 
 enum
@@ -29,14 +28,6 @@ enum
 	VEH_EMITTER_EXHAUST_WATER_Y_LIMIT = FP8_ONE,
 	VEH_EMITTER_EXHAUST_VEL_Y = 0x400,
 	VEH_EMITTER_EXHAUST_VEL_Z = -0x400,
-	VEH_EMITTER_EXHAUST_POS_X_NUM = 9,
-	VEH_EMITTER_EXHAUST_POS_X_SHIFT = 3,
-	VEH_EMITTER_EXHAUST_POS_Y_NUM = 7,
-	VEH_EMITTER_EXHAUST_POS_Y_SHIFT = 1,
-	VEH_EMITTER_EXHAUST_POS_Z_NUM = -0x38,
-	VEH_EMITTER_EXHAUST_POS_Z_SHIFT = 4,
-	VEH_EMITTER_EXHAUST_POS_SECOND_X_NUM = -0x12,
-	VEH_EMITTER_EXHAUST_POS_SECOND_X_SHIFT = 4,
 	VEH_EMITTER_TURBO_METER_COLOR_MIN = 129,
 	VEH_EMITTER_TURBO_ROOM_WARNING_PAD = 2,
 	VEH_EMITTER_TURBO_ROOM_WARNING_SCALE = 32,
@@ -104,12 +95,12 @@ enum
 };
 
 
-struct Particle *VehEmitter_Exhaust(struct Driver *d, VECTOR *exhaustPos, VECTOR *exhaustVel)
+static struct Particle *VehEmitter_Exhaust(struct Driver *d, VECTOR *exhaustPos, VECTOR *exhaustVel, int cameraID)
 {
 	int exhaustType;
 	struct ParticleEmitter *emSet;
-	u8 numPlyr;
 	struct Particle *p;
+	const bool preview = cameraID >= 0;
 
 	if (d->invisibleTimer != 0)
 	{
@@ -121,33 +112,22 @@ struct Particle *VehEmitter_Exhaust(struct Driver *d, VECTOR *exhaustPos, VECTOR
 		return 0;
 	}
 
-	emSet = &data.emSet_Exhaust_High[0];
-	numPlyr = GAME_TRACKER->numPlyrCurrGame;
-    if (!sdata->highDetailSplitScreenLevel) {
-      if (numPlyr >= 3)
-      {
-        CTR_PSX_FORGET_VALUE(emSet);
-        emSet = &data.emSet_Exhaust_Low[0];
-      }
-      else
-      {
-        CTR_PSX_FORGET_VALUE(emSet);
-        if (numPlyr >= 2)
-        {
-          emSet = &data.emSet_Exhaust_Med[0];
-        }
-      }
-    }
-
-	// NOTE(aalhendi): Converted bots retain a non-robot model index, so the
-	// runtime model identity is the retail discriminator for exhaust LOD.
-	if (d->instSelf->thread->modelIndex == DYNAMIC_ROBOT_CAR)
+	emSet = data.emSet_Exhaust_High;
+	if (!preview)
 	{
-		emSet = &data.emSet_Exhaust_Low[0];
+		const int players = GAME_TRACKER->numPlyrCurrGame;
+		if (d->instSelf->thread->modelIndex == DYNAMIC_ROBOT_CAR || (!sdata->highDetailSplitScreenLevel && players >= 3))
+		{
+			emSet = data.emSet_Exhaust_Low;
+		}
+		else if (!sdata->highDetailSplitScreenLevel && players == 2)
+		{
+			emSet = data.emSet_Exhaust_Med;
+		}
 	}
 	exhaustType = VEH_EMITTER_EXHAUST_ICON_LOW;
 
-	if (((d->instSelf->flags & SPLIT_LINE) != 0) && ((exhaustPos->vy - exhaustVel->vy) + d->posCurr.y < VEH_EMITTER_EXHAUST_WATER_Y_LIMIT))
+	if (!preview && ((d->instSelf->flags & SPLIT_LINE) != 0) && ((exhaustPos->vy - exhaustVel->vy) + d->posCurr.y < VEH_EMITTER_EXHAUST_WATER_Y_LIMIT))
 	{
 		// bubble texture
 		exhaustType = VEH_EMITTER_EXHAUST_ICON_WATER;
@@ -169,10 +149,19 @@ struct Particle *VehEmitter_Exhaust(struct Driver *d, VECTOR *exhaustPos, VECTOR
 	p->axis[1].velocity = (s16)exhaustVel->vy;
 	p->axis[2].startVal += exhaustPos->vz - exhaustVel->vz;
 	p->axis[2].velocity = (s16)exhaustVel->vz;
+	if (exhaustType != VEH_EMITTER_EXHAUST_ICON_WATER)
+	{
+		VehExhaust_ApplyVerticalMotion(&p->axis[PARTICLE_AXIS_POS_Y], preview);
+	}
 
 	p->otIndexOffset = d->instSelf->depthBiasNormal;
 	p->owner.driverInst = d->instSelf;
 
+	if (preview)
+	{
+		p->driverID = (s8)cameraID;
+		return p;
+	}
 	if (exhaustType == VEH_EMITTER_EXHAUST_ICON_WATER)
 	{
 		p->funcPtr = Particle_FuncPtr_ExhaustUnderwater;
@@ -638,38 +627,42 @@ rumbleDone:
 	}
 }
 
-static inline void VehEmitter_SetRotMatrix(MATRIX *m)
+static void VehEmitter_EmitExhausts(struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID, int outlet)
 {
-	const CtrPackedU32 *matrixWords = (const CtrPackedU32 *)m;
-	register u32 word0 CTR_PSX_REGISTER("$12");
-	register u32 word1 CTR_PSX_REGISTER("$13");
-	register u32 word2 CTR_PSX_REGISTER("$14");
-
-	CTR_PSX_KEEP_VALUE(matrixWords);
-	word0 = matrixWords[0];
-	word1 = matrixWords[1];
-	CTC2(word0, 0);
-	CTC2(word1, 1);
-	word0 = matrixWords[2];
-	word1 = matrixWords[3];
-	word2 = matrixWords[4];
-	CTC2(word0, 2);
-	CTC2(word1, 3);
-	CTC2(word2, 4);
+	const struct Instance *kart = driver->instSelf;
+	const int count = VehExhaust_Count(layout);
+	if (!count) { return; }
+	const int retailUp = VehPhysForce_ScaleValue(driver, VEH_EMITTER_EXHAUST_VEL_Y);
+	const int back = VehPhysForce_ScaleValue(driver, VEH_EMITTER_EXHAUST_VEL_Z);
+	struct RngDeadCoedState afterPair = {0};
+	for (int i = 0; i < count; i++)
+	{
+		// Advance normally for the retail pair. Only extra outlets borrow the stream.
+		if (i == VEH_EXHAUST_STANDARD) { afterPair = GAME_TRACKER->deadcoed_struct; }
+		if (outlet != VEH_EXHAUST_ALL && i != outlet) { continue; }
+		SVec3 anchor = VehExhaust_Anchor(layout, i, true);
+		VECTOR pos = ModelAttachment_Offset(&kart->matrix, kart->scale, anchor, FRACTIONAL_BITS_8);
+		VECTOR vel = ModelAttachment_Rotate(&kart->matrix, VehExhaust_Velocity(layout, i, retailUp, back));
+		struct Particle *particle = VehEmitter_Exhaust(driver, &pos, &vel, cameraID);
+		if (particle)
+		{
+			Particle_AttachOrigin(particle, anchor);
+		}
+	}
+	if (count > VEH_EXHAUST_STANDARD && cameraID < 0) { GAME_TRACKER->deadcoed_struct = afterPair; }
 }
 
-static inline void VehEmitter_StoreMAC(s32 *out)
+void VehEmitter_PreviewExhaust(struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID, int outlet)
 {
-	register s32 x CTR_PSX_REGISTER("$2");
-	register s32 y CTR_PSX_REGISTER("$3");
-	register s32 z CTR_PSX_REGISTER("$4");
-
-	x = MFC2_S(25);
-	y = MFC2_S(26);
-	z = MFC2_S(27);
-	out[0] = x;
-	out[1] = y;
-	out[2] = z;
+	// Advance sprite variation between puffs without consuming gameplay randomness.
+	static struct RngDeadCoedState previewRandom;
+	const struct RngDeadCoedState saved = GAME_TRACKER->deadcoed_struct;
+	GAME_TRACKER->deadcoed_struct = previewRandom;
+	struct Particle *previous = GAME_TRACKER->particleList_ordinary;
+	VehEmitter_EmitExhausts(driver, layout, cameraID, outlet);
+	previewRandom = GAME_TRACKER->deadcoed_struct;
+	GAME_TRACKER->deadcoed_struct = saved;
+	Particle_UpdateNew(previous);
 }
 
 static inline void VehEmitter_Skidmarks(struct Instance *instanceArg, struct Driver *driverArg, TerrainFlags terrainFlags, u8 flagsArg)
@@ -1068,8 +1061,6 @@ void VehEmitter_DriverMain(struct Thread *thread, struct Driver *driverArg)
 	register struct Driver *d CTR_PSX_REGISTER("$19") = driverArg;
 	register struct Terrain *terrain CTR_PSX_REGISTER("$18");
 	register struct Instance *inst CTR_PSX_REGISTER("$23");
-	VECTOR exhaustPos;
-	VECTOR exhaustVel;
 	volatile TerrainFlags terrainFlags;
 	register int skidSound CTR_PSX_REGISTER("$20");
 	register u32 skidFlags CTR_PSX_REGISTER("$22");
@@ -1519,18 +1510,9 @@ skidAudioDone:
 {
 	struct GameTracker *gGT;
 	u32 numPlyr;
-	register TerrainFlags terrainFlagsValue CTR_PSX_REGISTER("$11");
 	register struct Thread *exhaustThread CTR_PSX_REGISTER("$11");
 	register int exhaustModelIndex CTR_PSX_REGISTER("$3");
 	register int robotModelIndex CTR_PSX_REGISTER("$2");
-	register int packedPosition CTR_PSX_REGISTER("$3");
-	register int packedComponent CTR_PSX_REGISTER("$2");
-	register int positionZ CTR_PSX_REGISTER("$2");
-	register VECTOR *exhaustPosPtr CTR_PSX_REGISTER("$16");
-	register VECTOR *exhaustVelPtr CTR_PSX_REGISTER("$17");
-	register struct Driver *exhaustDriverArg CTR_PSX_REGISTER("$4");
-	register VECTOR *exhaustPosArg CTR_PSX_REGISTER("$5");
-
 	VEH_EMITTER_TIE_THREAD_ARGUMENT(exhaustThread, thread);
 	exhaustModelIndex = exhaustThread->modelIndex;
 	CTR_PSX_KEEP_VALUE(exhaustModelIndex);
@@ -1592,42 +1574,7 @@ skidAudioDone:
 		d->failedBoostExhaustTimer--;
 	}
 
-	VehEmitter_SetRotMatrix(&inst->matrix);
-	terrainFlagsValue = CTR_PackS16Pair(0, VehPhysForce_ScaleValue(d, VEH_EMITTER_EXHAUST_VEL_Y));
-	MTC2(terrainFlagsValue, 0);
-	terrainFlagsValue = VehPhysForce_ScaleValue(d, VEH_EMITTER_EXHAUST_VEL_Z);
-	MTC2(terrainFlagsValue, 1);
-	CTR_PSX_GTE_PIPELINE_DELAY();
-	gte_rtv0();
-	VEH_EMITTER_STORE_EXHAUST_VELOCITY(&exhaustVel);
-
-	packedPosition = ((inst->scale.x * VEH_EMITTER_EXHAUST_POS_X_NUM) >> VEH_EMITTER_EXHAUST_POS_X_SHIFT) & 0xffff;
-	packedComponent = ((inst->scale.y * VEH_EMITTER_EXHAUST_POS_Y_NUM) >> VEH_EMITTER_EXHAUST_POS_Y_SHIFT) << 16;
-	packedPosition |= packedComponent;
-	MTC2(packedPosition, 0);
-	positionZ = (inst->scale.z * VEH_EMITTER_EXHAUST_POS_Z_NUM) >> VEH_EMITTER_EXHAUST_POS_Z_SHIFT;
-	MTC2(positionZ, 1);
-	CTR_PSX_GTE_PIPELINE_DELAY();
-	gte_rtv0();
-	exhaustPosPtr = &exhaustPos;
-	VEH_EMITTER_STORE_MAC_DIRECT(exhaustPosPtr);
-	exhaustDriverArg = d;
-	exhaustPosArg = exhaustPosPtr;
-	CTR_PSX_OBSERVE_VALUE(exhaustDriverArg);
-	CTR_PSX_OBSERVE_VALUE(exhaustPosArg);
-	exhaustVelPtr = &exhaustVel;
-	VehEmitter_Exhaust(exhaustDriverArg, exhaustPosArg, exhaustVelPtr);
-
-	packedPosition = ((inst->scale.x * VEH_EMITTER_EXHAUST_POS_SECOND_X_NUM) >> VEH_EMITTER_EXHAUST_POS_SECOND_X_SHIFT) & 0xffff;
-	packedComponent = ((inst->scale.y * VEH_EMITTER_EXHAUST_POS_Y_NUM) >> VEH_EMITTER_EXHAUST_POS_Y_SHIFT) << 16;
-	packedPosition |= packedComponent;
-	MTC2(packedPosition, 0);
-	positionZ = (inst->scale.z * VEH_EMITTER_EXHAUST_POS_Z_NUM) >> VEH_EMITTER_EXHAUST_POS_Z_SHIFT;
-	MTC2(positionZ, 1);
-	CTR_PSX_GTE_PIPELINE_DELAY();
-	gte_rtv0();
-	VEH_EMITTER_STORE_MAC_DIRECT(exhaustPosPtr);
-	VehEmitter_Exhaust(d, exhaustPosPtr, exhaustVelPtr);
+	VehEmitter_EmitExhausts(d, VehExhaust_Layout(d), -1, VEH_EXHAUST_ALL);
 }
 
 exhaustDone:

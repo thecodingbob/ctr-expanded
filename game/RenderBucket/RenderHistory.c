@@ -245,6 +245,16 @@ static void RenderHistory_Record(const struct Instance *inst, const struct Rende
 	slot->tick = renderHistory.tick;
 }
 
+// Interpolating world positions cuts across the arc of a rotating attachment.
+static inline void RenderHistory_AnchorPosition(struct RenderPose *child, const struct RenderPose *parent, SVec3 anchor)
+{
+	VECTOR offset = ModelAttachment_Offset(&parent->matrix, parent->scale, anchor, 0);
+	child->matrix.t[0] = parent->matrix.t[0] + offset.vx;
+	child->matrix.t[1] = parent->matrix.t[1] + offset.vy;
+	child->matrix.t[2] = parent->matrix.t[2] + offset.vz;
+	memcpy(child->translationFraction, parent->translationFraction, sizeof(child->translationFraction));
+}
+
 static void RenderHistory_AttachTurbo(struct RenderHistorySlot *flame, const struct RenderHistorySlot *kart)
 {
 	if (!kart->consecutive)

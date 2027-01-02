@@ -614,8 +614,23 @@ static void TestMenuIconFrames(void)
 	}
 }
 
+static void TestMenuViewReset(void)
+{
+	static struct GameTracker game;
+	CTR_TEST_SECTION("menu view identity after leaving character selection");
+	SplitScreen_InitViews(&game, 4);
+	SplitScreen_InitViews(&game, 1);
+	for (int i = 0; i < (int)len(game.pushBuffer); i++)
+	{
+		const struct PushBuffer *view = &game.pushBuffer[i];
+		CTR_TEST_CHECK(view->cameraID == i && view->rect.w == SCREEN_WIDTH && view->rect.h == SCREEN_HEIGHT,
+		               "full-screen menu views retain their own particle filter and interpolation slot");
+	}
+}
+
 int main(void)
 {
+	TestMenuViewReset();
 	TestMenuIconFrames();
 	gCTRNativeScratchpadBase = s_scratchpad;
 	g_config.aspectRatio = 0;

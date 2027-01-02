@@ -12,6 +12,15 @@ enum
 	SPLIT_BOTTOM_Y = SPLIT_HEIGHT - SPLIT_ROW_HEIGHT,
 };
 
+// Menu views share a full-screen layout but still own distinct camera IDs.
+static inline void SplitScreen_InitViews(struct GameTracker *game, int players)
+{
+	for (int i = 0; i < (int)len(game->pushBuffer); i++)
+	{
+		PushBuffer_Init(&game->pushBuffer[i], i, players);
+	}
+}
+
 static inline bool SplitScreen_IsVertical2P(const struct GameTracker *game)
 {
 	return game->numPlyrCurrGame == 2 && game->pushBuffer[1].rect.x == SPLIT_RIGHT_X;

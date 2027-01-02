@@ -1,4 +1,6 @@
 #include <common.h>
+#include <game/SplitScreen.h>
+#include <game/Vehicle/VehExhaustPose.h>
 #include "MainRaceSystems.h"
 #include "../Autosave.h"
 #include <game/adventure-rules/AdventureSession.h>
@@ -379,14 +381,11 @@ void MainInit_Drivers(struct GameTracker *gGT)
 
 		GhostTape_Start();
 
-		struct Model **humanPlyrDriverModel = &gGT->threadBuckets[PLAYER].thread->inst->model;
+		struct Thread *player = gGT->threadBuckets[PLAYER].thread;
 
-		// that's characterIDs[1] from the MPK
-		// humanGhost = *humanPlyrDriverModel,
-
-		// then replace with intended P1 model: the standalone high detail model,
-		// or P1's custom character model
-		*humanPlyrDriverModel = LOAD_GetDriverModel(0, data.characterIDs[0]);
+		// Restore P1's high-detail model after setting up the time trial ghost.
+		player->inst->model = LOAD_GetDriverModel(0, data.characterIDs[0]);
+		VehExhaust_Bind(player->object);
 	}
 }
 
@@ -486,10 +485,7 @@ void MainInit_FinalizeInit(struct GameTracker *gGT)
 	}
 
 	// Initialize four PushBuffer, 4 main screens
-	PushBuffer_Init(&gGT->pushBuffer[0], 0, numPlyr);
-	PushBuffer_Init(&gGT->pushBuffer[1], 1, numPlyr);
-	PushBuffer_Init(&gGT->pushBuffer[2], 2, numPlyr);
-	PushBuffer_Init(&gGT->pushBuffer[3], 3, numPlyr);
+	SplitScreen_InitViews(gGT, numPlyr);
 
 	struct PushBuffer *pb;
 

@@ -9,10 +9,12 @@
 #include "MM_ContentMenu.c"
 #include "MM_PreviewPanel.c"
 
-// The list scrolls, so both pages show as many rows as the animation page has
+// The list scrolls, so all pages show as many rows as the animation page has
 // and leave the same room to the preview.
 enum { CHARACTER_MODEL_MENU_FALLBACK = -1, CHARACTER_MODEL_MENU_VISIBLE_ROWS = NATIVE_CHARACTER_ANIMATIONS,
        CHARACTER_MODEL_MENU_LABEL_BYTES = 64, CHARACTER_MODEL_MENU_REST = -1 };
+
+#include "MM_CharacterExhaust.c"
 
 // An empty podium pose shows the HI model, so the preview does too.
 static const char *CharacterModels_PreviewPath(const struct NativeCharacterMetadata *entry, int detail)
@@ -23,6 +25,7 @@ static const char *CharacterModels_PreviewPath(const struct NativeCharacterMetad
 
 static int CharacterModels_Rows(const struct CharacterModelMenu *menu)
 {
+	if (menu->page == CHARACTER_MODEL_MENU_EXHAUSTS) { return CharacterExhaust_Rows(menu); }
 	return menu->page == CHARACTER_MODEL_MENU_ANIMATIONS ? NATIVE_CHARACTER_ANIMATIONS : NATIVE_CHARACTER_MODEL_DETAILS;
 }
 
@@ -31,8 +34,11 @@ static struct FullScreenMenu_Scroll CharacterModels_Scroll(const struct Characte
 	return (struct FullScreenMenu_Scroll){.offset = menu->firstRow, .visibleRows = CHARACTER_MODEL_MENU_VISIBLE_ROWS};
 }
 
+static struct Turbo s_previewTurbo;
+
 void MM_CharacterModels_Close(struct CharacterModelMenu *menu)
 {
+	VehTurbo_ClearPreview(&s_previewTurbo);
 	MM_Characters_ClosePreview();
 	LOAD_ReleaseCharacterModelCandidate();
 	NativeCharacterModels_Free(menu->models);
@@ -80,6 +86,21 @@ int MM_CharacterModels_Open(struct CharacterModelMenu *menu, const struct Native
 {
 	MM_CharacterModels_Close(menu);
 	menu->page = page;
+	if (page == CHARACTER_MODEL_MENU_EXHAUSTS)
+	{
+		CharacterExhaust_Load(menu, &entry->exhausts);
+		menu->rotation = ANG_PI - MM_CHARACTER_SELECT_ANGLE_OFFSET;
+		menu->previewBase = CustomCharacter_GetBaseID(entry->base);
+		const char *path = NULL;
+		for (int detail = 0; !path && detail < NATIVE_CHARACTER_RACER_DETAILS; detail++)
+		{
+			path = NativeCharacterLibrary_ModelPath(entry, detail);
+		}
+		menu->preview = LOAD_GetCharacterModelCandidate(menu->previewBase, path, NULL);
+		menu->previewWheels = CustomCharacter_HasWheels(entry);
+		menu->previewAnimation = CHARACTER_MODEL_MENU_REST;
+		return 1;
+	}
 	menu->models = NativeCharacterLibrary_ScanModels(entry);
 	if (menu->models == NULL) { return 0; }
 	const char *hi = NativeCharacterLibrary_ModelPath(entry, NATIVE_CHARACTER_MODEL_HI);
@@ -125,13 +146,54 @@ static int CharacterModels_Save(struct CharacterModelMenu *menu, const struct Na
 	return save->model(entry, menu->row, relative, save->context);
 }
 
+static int CharacterModels_RotationStep(const struct GamepadBuffer *pad, bool adjusting)
+{
+	enum { STICK_CENTER = 128, MAX_STEP = 64, BUTTON_STEP = 32 };
+	const u32 held = pad->buttonsHeldCurrFrame;
+	if (held & (BTN_L1 | BTN_R1))
+	{
+		return BUTTON_STEP * (((held & BTN_R1) != 0) - ((held & BTN_L1) != 0));
+	}
+	return adjusting ? 0 : (pad->stickRX - STICK_CENTER) * MAX_STEP / (STICK_CENTER - 1);
+}
+
 int MM_CharacterModels_Update(struct CharacterModelMenu *menu, const struct NativeCharacterMetadata *entry,
     uint32_t buttons, const struct CharacterModelMenuSave *save)
 {
-	if (entry == NULL || FullScreenMenu_Back(buttons)) { MM_CharacterModels_Close(menu); return 0; }
+	if (!entry) { MM_CharacterModels_Close(menu); return 0; }
+	const struct GamepadBuffer *pad = &GAMEPADS->gamepad[0];
+	menu->rotation += CharacterModels_RotationStep(pad, menu->adjustment.active);
+	if (menu->page == CHARACTER_MODEL_MENU_EXHAUSTS && (buttons & BTN_SQUARE))
+	{
+		menu->exhaustPreview = (menu->exhaustPreview + 1) % EXHAUST_PREVIEW_COUNT;
+		if (menu->exhaustPreview == EXHAUST_PREVIEW_FLAME)
+		{
+			Particle_ClearLocal(GAME_TRACKER->drivers[MM_CHARACTER_PREVIEW_PLAYER]->instSelf, MM_CHARACTER_PREVIEW_PLAYER);
+		}
+	}
+	if (menu->adjustment.active)
+	{
+		CharacterExhaust_Adjust(menu, entry, save, buttons);
+		return 1;
+	}
+	if (FullScreenMenu_Back(buttons))
+	{
+		if (menu->page == CHARACTER_MODEL_MENU_EXHAUSTS && menu->outlet != VEH_EXHAUST_ALL)
+		{
+			CharacterExhaust_Select(menu, VEH_EXHAUST_ALL, menu->outlet);
+			return 1;
+		}
+		MM_CharacterModels_Close(menu);
+		return 0;
+	}
 	struct FullScreenMenu_Scroll scroll = CharacterModels_Scroll(menu);
 	FullScreenMenu_NavTapped(buttons, &scroll, &menu->row, CharacterModels_Rows(menu));
 	menu->firstRow = scroll.offset;
+	if (menu->page == CHARACTER_MODEL_MENU_EXHAUSTS)
+	{
+		CharacterExhaust_Update(menu, entry, buttons, save);
+		return 1;
+	}
 	int direction = FullScreenMenu_ChoiceDirection(buttons);
 	if (direction != 0)
 	{
@@ -175,20 +237,56 @@ static void CharacterModels_DrawRow(const void *context, int row, int y, bool se
 {
 	(void)selected;
 	const struct CharacterModelsDraw *view = context;
-	if (view->menu->page == CHARACTER_MODEL_MENU_ANIMATIONS) { CharacterModels_DrawAnimationRow(view, row, y, ot); }
+	if (view->menu->page == CHARACTER_MODEL_MENU_EXHAUSTS) { CharacterExhaust_DrawRow(view->menu, row, y, ot); }
+	else if (view->menu->page == CHARACTER_MODEL_MENU_ANIMATIONS) { CharacterModels_DrawAnimationRow(view, row, y, ot); }
 	else { CharacterModels_DrawModelRow(view, row, y, ot); }
 }
 
 void MM_CharacterModels_Draw(const struct CharacterModelMenu *menu, const struct NativeCharacterMetadata *entry,
     struct GameTracker *gGT, uint32_t *ot)
 {
-	const RECT window = PreviewPanel_Window();
-	MM_Characters_DrawPreview(&window, menu->preview, menu->previewWheels, menu->previewAnimation);
-	if (menu->message != NULL) { FullScreenMenu_DrawPrompt(menu->message, ot); }
+	RECT window = PreviewPanel_Window();
+	enum { PROMPT_PADDING = 4 };
+	window.h -= data.font_charPixHeight[FONT_SMALL] + PROMPT_PADDING;
+	const int hint = menu->page == CHARACTER_MODEL_MENU_EXHAUSTS ? CharacterExhaust_Hint(menu) : LNG_EXPANDED_CHARACTERS_ROTATE_HINT;
+	const char *prompt = menu->message ? menu->message : LANG_GetString(hint);
+	if (menu->page == CHARACTER_MODEL_MENU_EXHAUSTS)
+	{
+		window.h -= data.font_charPixHeight[FONT_SMALL];
+		FullScreenMenu_DrawPromptLines(LANG_GetString(LNG_EXPANDED_CHARACTERS_EXHAUST_PREVIEW_HINT), prompt, ot);
+	}
+	else { FullScreenMenu_DrawPrompt(prompt, ot); }
+	MM_Characters_DrawPreview(&window, menu->preview, menu->previewWheels, menu->previewAnimation, menu->rotation);
 	const struct FullScreenMenu_Scroll scroll = CharacterModels_Scroll(menu);
 	const struct CharacterModelsDraw view = {menu, entry};
-	int title = menu->page == CHARACTER_MODEL_MENU_ANIMATIONS ? LNG_EXPANDED_CHARACTERS_ANIMATIONS : LNG_EXPANDED_CHARACTERS_MODELS;
-	PreviewPanel_DrawList(LANG_GetString(title), &scroll, CharacterModels_Rows(menu),
+	static const int titles[] = {LNG_EXPANDED_CHARACTERS_MODELS, LNG_EXPANDED_CHARACTERS_ANIMATIONS, LNG_EXPANDED_CHARACTERS_EXHAUSTS};
+	const char *title = LANG_GetString(titles[menu->page]);
+	char numberedTitle[CHARACTER_MODEL_MENU_LABEL_BYTES];
+	if (menu->page == CHARACTER_MODEL_MENU_EXHAUSTS)
+	{
+		struct Driver *driver = gGT->drivers[MM_CHARACTER_PREVIEW_PLAYER];
+		const struct VehExhaustLayout *layout = menu->exhausts.configured ? &menu->layout : NULL;
+		if (menu->layout.count && menu->exhaustPreview != EXHAUST_PREVIEW_SMOKE && !(driver->instSelf->flags & HIDE_MODEL))
+		{
+			VehTurbo_PreviewFlames(&s_previewTurbo, driver, layout, MM_CHARACTER_PREVIEW_PLAYER, menu->outlet);
+		}
+		else { VehTurbo_ClearPreview(&s_previewTurbo); }
+		if (menu->layout.count)
+		{
+			if (menu->exhaustPreview != EXHAUST_PREVIEW_FLAME)
+			{
+				gGT->renderFlags |= RENDER_FLAG_PARTICLES;
+				VehEmitter_PreviewExhaust(driver, layout, MM_CHARACTER_PREVIEW_PLAYER, menu->outlet);
+			}
+			if (menu->outlet != VEH_EXHAUST_ALL)
+			{
+				CharacterExhaust_Label(numberedTitle, sizeof(numberedTitle), menu->outlet);
+				title = numberedTitle;
+			}
+		}
+		else { Particle_ClearLocal(driver->instSelf, MM_CHARACTER_PREVIEW_PLAYER); }
+	}
+	PreviewPanel_DrawList(title, &scroll, CharacterModels_Rows(menu),
 	    menu->row, CharacterModels_DrawRow, &view, gGT, ot);
 }
 #endif

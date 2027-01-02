@@ -1,4 +1,5 @@
 #include <shared/ctr_test.h>
+#include <game/Vehicle/VehExhaust.h>
 #include <game/RenderBucket/RenderPoseCache.h>
 #include <game/RenderBucket/RenderFace.h>
 #include <game/RenderBucket/RenderFaceOrder.h>
@@ -379,6 +380,34 @@ static void TestPoseCache(void)
 	CTR_TEST_CHECK(!same->vertices && !same->capacity, "release retires pose storage");
 }
 
+static void TestExhaustTurn(void)
+{
+	CTR_TEST_SECTION("custom flame follows a turning and stretching kart");
+	static struct GameTracker game;
+	const SVec3 outlet = {0, 40, -80};
+	const struct RenderPose start = {.matrix = {.m = {{FP_ONE, 0, 0}, {0, FP_ONE, 0}, {0, 0, FP_ONE}}},
+	                                 .scale = {FP_ONE, FP_ONE, FP_ONE}};
+	const struct RenderPose end = {.matrix = {.m = {{0, 0, FP_ONE}, {0, FP_ONE, 0}, {-FP_ONE, 0, 0}}, .t = {101, 10, 0}},
+	                               .scale = {FP_ONE, FP_ONE / 2, FP_ONE}};
+	struct RenderPose flame = {.matrix = {.t = {21, 30, 0}}};
+	for (int phase = 0; phase <= FP_ONE; phase += FP_ONE / 8)
+	{
+		struct RenderPose kart = RenderPose_Sample(&game, &start, &end, phase);
+		RenderHistory_AnchorPosition(&flame, &kart, outlet);
+		int x = flame.matrix.t[0] - kart.matrix.t[0];
+		int z = flame.matrix.t[2] - kart.matrix.t[2];
+		int radiusSquared = x * x + z * z;
+		CTR_TEST_CHECK(radiusSquared >= 79 * 79 && radiusSquared <= 82 * 82, "rotation preserves the outlet radius instead of cutting across the kart");
+		CTR_TEST_CHECK(flame.translationFraction[0] == kart.translationFraction[0], "the attachment shares fractional motion");
+		if (phase == FP_ONE / 2)
+		{
+			CTR_TEST_CHECK(x == -57 && z == -57 && flame.matrix.t[1] == 35, "mid-turn position uses sampled yaw and vertical scale");
+		}
+	}
+	CTR_TEST_CHECK(flame.matrix.t[0] == 21 && flame.matrix.t[1] == 30 && flame.matrix.t[2] == 0,
+	               "the last sample agrees with the confirmed flame");
+}
+
 static void TestHistory(void)
 {
 	static struct GameTracker game;
@@ -523,9 +552,22 @@ static void TestHistory(void)
 	flame.current.matrix.t[1] = 22;
 	RenderHistory_AttachTurbo(&flame, &kart);
 	CTR_TEST_CHECK(flame.consecutive, "a new flame follows a moving kart immediately");
+	struct RenderHistorySlot outlets[VEH_EXHAUST_MAX] = {0};
+	for (int i = 0; i < VEH_EXHAUST_MAX; i++)
+	{
+		outlets[i].current.matrix.t[0] = kart.current.matrix.t[0] + i * 7 - 20;
+		outlets[i].current.matrix.t[1] = kart.current.matrix.t[1] + i * 3;
+		RenderHistory_AttachTurbo(&outlets[i], &kart);
+	}
 	for (int phase = 0; phase <= FP_ONE; phase += FP_ONE / 4)
 	{
 		const struct RenderPose car = RenderPose_Sample(&game, &kart.previous, &kart.current, phase);
+		for (int i = 0; i < VEH_EXHAUST_MAX; i++)
+		{
+			result = RenderPose_Sample(&game, &outlets[i].previous, &outlets[i].current, phase);
+			CTR_TEST_CHECK(result.matrix.t[0] == car.matrix.t[0] + i * 7 - 20 && result.matrix.t[1] == car.matrix.t[1] + i * 3,
+			               "each new flame keeps its own offset throughout the landing");
+		}
 		result = RenderPose_Sample(&game, &flame.previous, &flame.current, phase);
 		CTR_TEST_CHECK(result.matrix.t[0] == car.matrix.t[0] - 18 && result.matrix.t[1] == car.matrix.t[1] + 12,
 		               "the first flame stays at the exhaust throughout the landing");
@@ -1021,6 +1063,7 @@ int main(void)
 	TestViewTransitions();
 	TestParticleMotion();
 	TestWaterMotion();
+	TestExhaustTurn();
 	TestHistory();
 	struct Driver shadow = {0};
 	struct RenderGroundPose start = {.instance = 1, .ground = -64, .yaw = ANG_TWO_PI - 10};

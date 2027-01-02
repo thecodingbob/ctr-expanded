@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/Vehicle/VehExhaustPose.h>
 #include <game/Vehicle/VehPhysForce.h>
 #include <custom-characters/character_resources.h>
 #include <game/custom-characters/character_policy.h>
@@ -92,6 +93,7 @@ void Chaos_SetCharacterModel(struct Driver *driver, int character, struct Model 
 	struct Instance *instance = driver->instSelf;
 	GAME_CHARACTER_IDS[driver->driverID] = character;
 	instance->model = model;
+	VehExhaust_Bind(driver);
 	memcpy(instance->name, model->name, sizeof(instance->name));
 	int frames = VehFrameInst_GetNumAnimFrames(instance, instance->animIndex);
 	if (frames == 0)

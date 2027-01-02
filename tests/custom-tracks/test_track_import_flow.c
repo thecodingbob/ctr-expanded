@@ -51,6 +51,12 @@ void DecalFont_DrawLineOT(char *text, s16 x, s16 y, s16 font, s16 flags, u32 *ot
 {
 	(void)text; (void)x; (void)y; (void)font; (void)flags; (void)ot;
 }
+
+void DecalFont_DrawLineScaledOT(char *text, s16 x, s16 y, s16 font, s16 flags, s32 scale, u32 *ot)
+{
+	(void)scale;
+	DecalFont_DrawLineOT(text, x, y, font, flags, ot);
+}
 static enum NativeFolderDialogResult s_dialogResult;
 static int s_prepared, s_commits, s_discards, s_refresh, s_patchResult, s_cancel;
 static int s_sound = -1;
@@ -1108,6 +1114,14 @@ int main(void)
 	MM_ContentImport_GetCharacterReview(&characterView);
 	CTR_TEST_CHECK(characterView.modelsPage == NULL && characterView.row == CHARACTER_MENU_MODELS && s_discards == modelDiscards,
 	               "back from model editing returns to review without cancelling the batch");
+	s_characterReviewRow = CHARACTER_MENU_EXHAUSTS;
+	MM_ContentImport_Update(BTN_CROSS);
+	MM_ContentImport_GetCharacterReview(&characterView);
+	CTR_TEST_CHECK(characterView.modelsPage && characterView.modelsPage->page == CHARACTER_MODEL_MENU_EXHAUSTS,
+	               "import review opens the exhaust editor");
+	MM_ContentImport_Update(BTN_TRIANGLE);
+	CTR_TEST_CHECK(s_characterReviewRow == CHARACTER_MENU_EXHAUSTS && s_discards == modelDiscards,
+	               "leaving exhausts keeps the review selection and staged batch");
 	s_characterReviewRow = CHARACTER_MENU_STATUS;
 	MM_ContentImport_Update(BTN_CROSS);
 	CTR_TEST_CHECK(!s_characterCandidate.included, "character inclusion is independent of the track selection");

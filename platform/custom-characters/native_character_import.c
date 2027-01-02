@@ -202,6 +202,7 @@ int NativeCharacterImport_Update(struct NativeCharacterImport *batch, size_t ind
 	}
 	struct NativeCharacterMetadata *edited = CharacterImport_BeginEdit(batch, index);
 	if (edited == NULL) { return 0; }
+	if (fields->exhausts) { edited->exhausts = *fields->exhausts; }
 	char *targets[] = {edited->name, edited->shortName, edited->author, edited->base, edited->mask, edited->engine, edited->wheels, edited->mapColor, edited->skinOf};
 	/* Reject truncation here; the manifest writer validates the text itself. */
 	bool valid = true;

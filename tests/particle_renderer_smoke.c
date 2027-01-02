@@ -249,6 +249,31 @@ int main(void)
 	CHECK(backBuffer.primMem.cursor == prim);
 	exhaust = saved;
 
+	CTR_TEST_SECTION("fresh smoke follows the sampled outlet for its first interval only");
+	const SVec3 outletPose = {0, 40, -80};
+	original.matrix = (MATRIX){.m = {{0, 0, FP_ONE}, {0, FP_ONE, 0}, {-FP_ONE, 0, 0}}};
+	original.scale = (SVec3){FP_ONE, FP_ONE / 2, FP_ONE};
+	sampledKart.inst.matrix = (MATRIX){.m = {{FP_ONE, 0, 0}, {0, FP_ONE, 0}, {0, 0, FP_ONE}}};
+	sampledKart.inst.scale = (SVec3){FP_ONE, FP_ONE, FP_ONE};
+	ParticleMotion_Begin(&game);
+	ParticleMotion_Forget(&exhaust);
+	exhaust.axis[0].startVal = -80 * FP8_ONE + 11;
+	exhaust.axis[1].startVal = 20 * FP8_ONE;
+	exhaust.axis[2].startVal = 0;
+	Particle_AttachOrigin(&exhaust, outletPose);
+	game.frameTimer_MainFrame_ResetDB++;
+	ParticleMotion_Begin(&game);
+	sample = ParticleMotion_SampleView(&exhaust, 0, ResolveKart);
+	CHECK(sample != &exhaust && sample->axis[0].startVal == 11 && sample->axis[1].startVal == 40 * FP8_ONE);
+	CHECK(sample->axis[2].startVal == -80 * FP8_ONE && exhaust.axis[2].startVal == 0);
+	game.frameTimer_MainFrame_ResetDB++;
+	exhaust.axis[2].startVal = -4 * FP8_ONE;
+	ParticleMotion_Begin(&game);
+	sample = ParticleMotion_SampleView(&exhaust, FP_ONE / 2, ResolveKart);
+	CHECK(sample->axis[2].startVal == -2 * FP8_ONE && sample->axis[0].startVal == exhaust.axis[0].startVal);
+	ParticleMotion_Reset();
+	exhaust = saved;
+
 	CTR_TEST_SECTION("native particles retain precise corners and line colours");
 	g_config.renderer = RENDERER_NATIVE;
 	backBuffer.primMem.cursor = prim;
@@ -346,8 +371,15 @@ int main(void)
 		pushBuffer.cameraID = (u16)camera;
 		privateOT[1] = 0x00ffffff;
 		backBuffer.primMem.cursor = prim;
-		Particle_RenderView(&game, &pushBuffer, &exhaust, ResolveKart);
-		CHECK(otherOT[0] == NativeGpuLinks_FromHostPointer(prim));
+		for (int outlet = 0; outlet < VEH_EXHAUST_MAX; outlet++)
+		{
+			struct Particle smoke = exhaust;
+			smoke.axis[PARTICLE_AXIS_POS_X].startVal += outlet * FP8_ONE;
+			u32 *nextPacket = backBuffer.primMem.cursor;
+			Particle_RenderView(&game, &pushBuffer, &smoke, ResolveKart);
+			CHECK(otherOT[0] == NativeGpuLinks_FromHostPointer(nextPacket));
+			CHECK(backBuffer.primMem.cursor != nextPacket);
+		}
 		CHECK(privateOT[1] == 0x00ffffff && ot[4] == 0x00ffffff);
 		view->instFlags = 0;
 		backBuffer.primMem.cursor = prim;
@@ -380,6 +412,46 @@ int main(void)
 	freezeParticle = false;
 	Particle_UpdateList(&head, &particle);
 	CHECK(particle.framesLeftInLife == 9 && particle.axis[PARTICLE_AXIS_POS_X].startVal == 2 && head == &particle);
+
+	CTR_TEST_SECTION("preview smoke advances once and stays inside its viewport");
+	struct Particle preview[VEH_EXHAUST_MAX];
+	struct Particle other = saved;
+	other.driverID = 2;
+	other.framesLeftInLife = 5;
+	other.next = NULL;
+	game.particleList_ordinary = &other;
+	game.numParticles = 1;
+	LIST_Clear(&game.JitPools.particle.free);
+	for (int outlet = 0; outlet < VEH_EXHAUST_MAX; outlet++)
+	{
+		struct Particle *p = &preview[outlet];
+		*p = saved;
+		p->driverID = 1;
+		p->framesLeftInLife = 5;
+		p->flagsAxis = 1u << PARTICLE_AXIS_POS_X;
+		p->axis[PARTICLE_AXIS_POS_X].startVal = 0;
+		p->axis[PARTICLE_AXIS_POS_X].velocity = 128;
+		p->next = game.particleList_ordinary;
+		game.particleList_ordinary = p;
+		game.numParticles++;
+	}
+	Particle_UpdateNew(&other);
+	CHECK(other.framesLeftInLife == 5);
+	for (int outlet = 0; outlet < VEH_EXHAUST_MAX; outlet++)
+	{
+		CHECK(preview[outlet].framesLeftInLife == 4 && preview[outlet].axis[PARTICLE_AXIS_POS_X].startVal == 128);
+	}
+	backBuffer.primMem.cursor = prim;
+	Particle_RenderView(&game, &pushBuffer, &preview[0], ResolveKart);
+	CHECK(backBuffer.primMem.cursor == prim);
+	pushBuffer.cameraID = 1;
+	sampledKart.views[1].instFlags = DRAW_SUCCESSFUL;
+	sampledKart.views[1].otRangeNormal = (int)(uintptr_t)privateOT;
+	Particle_RenderView(&game, &pushBuffer, game.particleList_ordinary, ResolveKart);
+	CHECK(backBuffer.primMem.cursor != prim);
+	Particle_ClearLocal(&original, 1);
+	CHECK(game.particleList_ordinary == &other && game.numParticles == 1);
+	CHECK(game.JitPools.particle.free.count == VEH_EXHAUST_MAX);
 
 	return CtrTest_Summary();
 }

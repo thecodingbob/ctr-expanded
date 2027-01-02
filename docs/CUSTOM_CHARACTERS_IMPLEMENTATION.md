@@ -31,6 +31,22 @@ job and transaction shared with tracks and the shared menu helpers are in the
   The three unused race placement lines that end each retail set are not imported and
   always play retail. Several roles can reference the same file.
 
+The optional `[character]` key `exhausts` stores the complete outlet list in
+one value (see the [package format](features/CUSTOM_CHARACTERS.md#exhausts)).
+Selection copies it by value. On successful load, the driver model cache
+prepares local rotations and resolves Auto from the sign of X. Each driver stores the slot of the model's
+exhaust layout. Birth, ghost resets and Chaos model changes bind the slot
+so smoke and flames can read it directly. The turbo thread keeps its first
+instance hidden for a zero-outlet layout and releases additional instances
+when the layout shrinks. If allocation fails, only admitted flames are drawn.
+
+The model pack loader prepares a centered variant of each of the eight
+turbo frames. It pairs the left and right vertices of each ring and
+preserves the animated core on the midplane. These frames share the pack's
+commands, colors and textures. Unsupported geometry falls back to the original
+frame. Both the editor and race select the same models and stagger animation
+by outlet index. Standard exhausts retain the original index-based mirroring.
+
 Asset paths are relative to the character directory; absolute paths and `..`
 components are rejected. Voices live directly in `audio/`. Racing models are
 standalone CTR files. Icons contain 44×26 indexed pixels, either 4-bit (low nibble
@@ -427,6 +443,33 @@ management: rows save on change and text uses the shared game text editor. It ca
 library and policy operations; it does not decide eligibility, persistence or
 fallbacks. Grouped lists keep complete items visible and highlight the whole item;
 the character list reserves the portrait height plus five pixels per item.
+
+In both installed character editing and import review, move the right stick
+horizontally or hold L1/R1 (left/right Shift by default) to turn the Models
+and Animations previews and the Exhausts editor. Releasing the controls holds the current view across
+row and model changes. Reopening the page restores the starting angle.
+
+The Exhausts page uses the first assigned racing detail and the model
+candidate fallback. `MM_CharacterExhaust.c` prepares the outlet geometry on
+open and on edits. The preview opens directly behind the kart. Position
+and aim use this fixed reference after the view turns. Left increases local X
+and yaw, up increases Y and pitch, and L2 increases Z toward the nose. Fractional movement accumulates during
+each adjustment. Rotation input changes local yaw and pitch. Cancelling
+restores the selected outlet and its original override state.
+Authored outlets rotate the retail upward and backward smoke velocity by
+the outlet orientation before applying the kart rotation. The first update
+places smoke at the same kart-local offset from the flame for every outlet
+(+8 Y, -4 Z) before scaling. All outlets use retail vertical
+acceleration, mirrored in the preview because its Y axis points down.
+The preview uses the single-player exhaust emitter,
+restricted to the preview camera. The list emits all outlets and each
+submenu emits only its selected outlet. Square cycles both effects, smoke only
+and flame only. The preview uses the race flame pose and model sequence at
+maximum size with no turbo thread. Leaving flame mode releases the instances.
+Closing the preview releases its smoke
+and restores the previous particle rendering flag. List changes and reset
+save immediately. Position and rotation save on field confirmation.
+A failed field save keeps the adjustment open for retry or cancellation.
 
 The Models page moves its frame up with `FullScreenMenu_SetCenterY` and shows
 the highlighted detail through `MM_Characters_DrawPreview`, which presents a model

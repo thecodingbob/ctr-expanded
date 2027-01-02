@@ -109,6 +109,73 @@ static enum NativeCharacterSection NativeCharacterLibrary_Section(const struct N
 	return NATIVE_CHARACTER_SECTION_UNKNOWN;
 }
 
+static const char *const s_flameShapes[VEH_FLAME_SHAPE_COUNT] = {"auto", "left", "center", "right"};
+
+static bool NativeCharacterLibrary_ValidOutlet(const struct VehExhaustOutlet *outlet)
+{
+	return abs(outlet->x) <= VEH_EXHAUST_POSITION_LIMIT && abs(outlet->y) <= VEH_EXHAUST_POSITION_LIMIT &&
+	       abs(outlet->z) <= VEH_EXHAUST_POSITION_LIMIT && abs(outlet->pitch) <= VEH_EXHAUST_ANGLE_LIMIT &&
+	       abs(outlet->yaw) <= VEH_EXHAUST_ANGLE_LIMIT && outlet->shape < VEH_FLAME_SHAPE_COUNT;
+}
+
+static bool NativeCharacterLibrary_ParseExhausts(const char *text, struct VehExhaustProfile *profile)
+{
+	struct VehExhaustProfile parsed = {.configured = true};
+	if (strcmp(text, "off") != 0)
+	{
+		for (;;)
+		{
+			if (parsed.count == VEH_EXHAUST_MAX) { return false; }
+			struct VehExhaustOutlet *outlet = &parsed.outlets[parsed.count++];
+			int16_t *fields[] = {&outlet->x, &outlet->y, &outlet->z, &outlet->pitch, &outlet->yaw};
+			for (size_t i = 0; i < SDL_arraysize(fields); i++)
+			{
+				if (i && *text++ != ',') { return false; }
+				char *end;
+				long value = strtol(text, &end, 10);
+				if (end == text || value < INT16_MIN || value > INT16_MAX) { return false; }
+				*fields[i] = (int16_t)value;
+				text = end;
+			}
+			if (*text == ',')
+			{
+				text++;
+				size_t length = strcspn(text, "|");
+				for (outlet->shape = 0; outlet->shape < VEH_FLAME_SHAPE_COUNT; outlet->shape++)
+				{
+					const char *name = s_flameShapes[outlet->shape];
+					if (strlen(name) == length && !strncmp(name, text, length)) { break; }
+				}
+				text += length;
+			}
+			if (!NativeCharacterLibrary_ValidOutlet(outlet)) { return false; }
+			if (!*text) { break; }
+			if (*text++ != '|') { return false; }
+		}
+	}
+	*profile = parsed;
+	return true;
+}
+
+static bool NativeCharacterLibrary_FormatExhausts(const struct VehExhaustProfile *profile, char *text, size_t capacity)
+{
+	if (!profile->configured) { text[0] = 0; return true; }
+	if (profile->count > VEH_EXHAUST_MAX) { return false; }
+	if (!profile->count) { return NativeCharacterLibrary_Copy(text, capacity, "off"); }
+	for (int i = 0; i < profile->count; i++)
+	{
+		const struct VehExhaustOutlet *outlet = &profile->outlets[i];
+		if (!NativeCharacterLibrary_ValidOutlet(outlet)) { return false; }
+		const bool automatic = outlet->shape == VEH_FLAME_AUTO;
+		int n = snprintf(text, capacity, "%s%d,%d,%d,%d,%d%s%s", i ? "|" : "", outlet->x, outlet->y, outlet->z,
+		                 outlet->pitch, outlet->yaw, automatic ? "" : ",", automatic ? "" : s_flameShapes[outlet->shape]);
+		if (n < 0 || (size_t)n >= capacity) { return false; }
+		text += n;
+		capacity -= n;
+	}
+	return true;
+}
+
 static int NativeCharacterLibrary_MetadataValue(struct NativeCharacterMetadata *metadata, const char *key, const char *value)
 {
 	const struct
@@ -237,6 +304,14 @@ static int NativeCharacterLibrary_Read(const char *directory, struct NativeChara
 			{
 				*activationKnown = true;
 				metadata->active = strcmp(value, "on") == 0;
+			}
+			else if (strcmp(key, "exhausts") == 0)
+			{
+				if (!NativeCharacterLibrary_ParseExhausts(value, &metadata->exhausts))
+				{
+					metadata->exhausts = (struct VehExhaustProfile){0};
+					SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "%s: invalid exhausts, using standard outlets", path);
+				}
 			}
 			else { valid = NativeCharacterLibrary_MetadataValue(metadata, key, value); }
 			break;
@@ -548,7 +623,10 @@ static bool NativeCharacterLibrary_ValidText(const struct NativeCharacterMetadat
 static bool NativeCharacterLibrary_ImportWriter(FILE *file, const void *context)
 {
 	const struct NativeCharacterMetadata *entry = context;
-	bool ok = NativeIni_WriteSection(file, "character") &&
+	char exhausts[NATIVE_CHARACTER_TEXT_BYTES];
+	bool ok = NativeCharacterLibrary_FormatExhausts(&entry->exhausts, exhausts, sizeof(exhausts)) &&
+	          NativeIni_WriteSection(file, "character") &&
+	          (!entry->exhausts.configured || NativeIni_WriteValue(file, "exhausts", exhausts)) &&
 	          NativeIni_WriteValue(file, "id", entry->identity) &&
 	          NativeIni_WriteValue(file, "name", entry->name) &&
 	          NativeIni_WriteValue(file, "short_name", entry->shortName) &&
@@ -613,11 +691,14 @@ int NativeCharacterLibrary_Save(const struct NativeCharacterMetadata *edited)
 	{
 		return 0;
 	}
-	enum { CHARACTER_FIELDS = 10, VOICE_FIELDS = 2 };
+	char exhausts[NATIVE_CHARACTER_TEXT_BYTES];
+	if (!NativeCharacterLibrary_FormatExhausts(&edited->exhausts, exhausts, sizeof(exhausts))) { return 0; }
+	enum { CHARACTER_FIELDS = 11, VOICE_FIELDS = 2 };
 	const char *voices = NativeCharacterLibrary_SourceKey(edited->voices);
 	if (voices == NULL) { return 0; }
 	struct NativeIniUpdate updates[CHARACTER_FIELDS + NATIVE_CHARACTER_MODEL_DETAILS + NATIVE_CHARACTER_ANIMATIONS + VOICE_FIELDS] = {
 		{"character", "name", edited->name},
+		{"character", "exhausts", edited->exhausts.configured ? exhausts : NULL},
 		{"character", "short_name", edited->shortName[0] != '\0' ? edited->shortName : NULL},
 		{"character", "author", edited->author[0] != '\0' ? edited->author : NULL},
 		{"character", "base", edited->base},

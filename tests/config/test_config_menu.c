@@ -124,6 +124,7 @@ const char *LANG_GetString(s32 index)
 	if (s_recordProfileLabels && index == LNG_CANCEL) { s_profileCancelLabels++; }
 	switch (index)
 	{
+	case LNG_EXPANDED_CHARACTERS_ROTATE_HINT: return "Rotate";
 	case LNG_CANCEL: return "Cancel";
 	case LNG_EXPANDED_ROM_MISSING: return "Missing";
 	case LNG_EXPANDED_TRACKS_REFRESH_SUMMARY: return "TRACKS: {tracks}  REJECTED: {rejected}";
@@ -602,9 +603,35 @@ struct Model *LOAD_GetCharacterModelCandidate(int baseID, const char *path, cons
 int NativeCharacterModel_AnimationCount(const char *path) { (void)path; return 0; }
 void LOAD_ReleaseCharacterModelCandidate(void) {}
 void MM_Characters_ClosePreview(void) {}
-void MM_Characters_DrawPreview(const RECT *window, struct Model *model, bool wheels, int animation)
+static int s_previewOutlets, s_previewOutlet, s_previewFlames, s_previewFlame;
+void VehTurbo_ClearPreview(struct Turbo *preview)
+{
+	(void)preview;
+	s_previewFlames = 0;
+}
+void VehTurbo_PreviewFlames(struct Turbo *preview, struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID, int outlet)
+{
+	(void)preview;
+	CTR_TEST_CHECK(cameraID == MM_CHARACTER_PREVIEW_PLAYER && driver == s_tracker.drivers[cameraID], "flames target the preview");
+	s_previewFlame = outlet;
+	s_previewFlames = outlet == VEH_EXHAUST_ALL ? VehExhaust_Count(layout) : 1;
+}
+void VehEmitter_PreviewExhaust(struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID, int outlet)
+{
+	CTR_TEST_CHECK(cameraID == MM_CHARACTER_PREVIEW_PLAYER && driver == s_tracker.drivers[cameraID], "smoke targets only the model preview");
+	s_previewOutlet = outlet;
+	s_previewOutlets = outlet == VEH_EXHAUST_ALL ? VehExhaust_Count(layout) : 1;
+}
+void Particle_ClearLocal(const struct Instance *owner, int cameraID)
+{
+	(void)owner; (void)cameraID;
+	s_previewOutlets = 0;
+}
+static int s_previewRotation;
+void MM_Characters_DrawPreview(const RECT *window, struct Model *model, bool wheels, int animation, int rotation)
 {
 	(void)window; (void)model; (void)wheels; (void)animation;
+	s_previewRotation = rotation;
 }
 void RECTMENU_DrawPolyGT4(struct Icon *icon, s32 x, s32 y, struct PrimMem *prims, u32 *ot,
                          Color a, Color b, Color c, Color d, u8 blend, s16 scale)
@@ -712,6 +739,12 @@ void DecalFont_DrawLineOT(char *text, s16 x, s16 y, s16 font, s16 flags, u32 *ot
 		s_valueFlags = flags;
 		snprintf(s_valueText, sizeof(s_valueText), "%s", text);
 	}
+}
+
+void DecalFont_DrawLineScaledOT(char *text, s16 x, s16 y, s16 font, s16 flags, s32 scale, u32 *ot)
+{
+	(void)scale;
+	DecalFont_DrawLineOT(text, x, y, font, flags, ot);
 }
 void RECTMENU_DrawInnerRect(RECT *rect, int inset, u32 *ot)
 {
@@ -2821,6 +2854,196 @@ static int TestAnimationSave(const struct NativeCharacterMetadata *entry, int an
 	return 1;
 }
 
+static int TestRefuseExhaustSave(const struct NativeCharacterMetadata *edited)
+{
+	(void)edited;
+	return 0;
+}
+
+static void TestExhaustEditor(void)
+{
+	CTR_TEST_SECTION("exhaust preview and per-field saves");
+	struct CharacterModelMenu menu = {0};
+	struct CharacterModelMenuSave save = {.exhausts = NativeCharacterLibrary_Save};
+	struct NativeCharacterMetadata entry = {0};
+	strcpy(entry.base, "polar");
+	struct GamepadBuffer *pad = &GAMEPADS->gamepad[0];
+	pad->stickRX = 128;
+	pad->buttonsHeldCurrFrame = 0;
+	MM_CharacterModels_Open(&menu, &entry, CHARACTER_MODEL_MENU_EXHAUSTS);
+	CTR_TEST_CHECK(menu.layout.count == 2 && !menu.exhausts.configured, "legacy outlets appear without an override");
+	struct Instance kart = {.scale = {FP_ONE, FP_ONE, FP_ONE}};
+	kart.matrix = (MATRIX){.m = {{FP_ONE, 0, 0}, {0, FP_ONE, 0}, {0, 0, FP_ONE}}};
+	struct Driver driver = {.instSelf = &kart};
+	struct Driver *previous = s_tracker.drivers[MM_CHARACTER_PREVIEW_PLAYER];
+	s_tracker.drivers[MM_CHARACTER_PREVIEW_PLAYER] = &driver;
+	pad->stickRY = 128;
+	struct CharacterModelMenu sample = menu;
+	sample.exhausts.outlets[0] = (struct VehExhaustOutlet){-255, 0, 123, -180, 90, VEH_FLAME_AUTO};
+	char outletLabel[48];
+	CharacterExhaust_Label(outletLabel, sizeof(outletLabel), 0);
+	s_observedLabel = outletLabel;
+	CharacterExhaust_DrawRow(&sample, 0, 0, s_buffer.otMem.uiOT);
+	s_observedLabel = NULL;
+	s_observingRow = false;
+	CTR_TEST_CHECK(strcmp(s_valueText, "X-255 Y   0 Z 123  H  90 V-180") == 0, "list aligns position, yaw and pitch");
+	int prepares = s_modelPrepares;
+	CTR_TEST_CHECK(CharacterModels_Rows(&menu) == 4, "two outlets, add and reset");
+	menu.row = 2;
+	save.exhausts = TestRefuseExhaustSave;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(menu.layout.count == 2 && menu.message, "failed add preserves the list");
+	save.exhausts = NativeCharacterLibrary_Save;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(menu.outlet == 2 && menu.layout.count == 3, "add opens the new outlet");
+	menu.row = EXHAUST_SHAPE;
+	save.exhausts = TestRefuseExhaustSave;
+	MM_CharacterModels_Update(&menu, &entry, BTN_LEFT, &save);
+	CTR_TEST_CHECK(menu.message && menu.exhausts.outlets[2].shape == VEH_FLAME_AUTO, "failed shape edit keeps Auto");
+	save.exhausts = NativeCharacterLibrary_Save;
+	MM_CharacterModels_Update(&menu, &entry, BTN_LEFT, &save);
+	CTR_TEST_CHECK(!menu.message && menu.layout.poses[2].shape == VEH_FLAME_RIGHT, "left wraps Auto to Right");
+	MM_CharacterModels_Update(&menu, &entry, BTN_RIGHT, &save);
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(s_characterFixture.exhausts.outlets[2].shape == VEH_FLAME_CENTER &&
+	               menu.layout.poses[2].shape == VEH_FLAME_CENTER, "shape saves and previews immediately");
+	menu.row = EXHAUST_ROTATION;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	MM_CharacterModels_Update(&menu, &entry, BTN_UP, &save);
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	menu.row = EXHAUST_DUPLICATE;
+	save.exhausts = TestRefuseExhaustSave;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(menu.outlet == 2 && menu.layout.count == 3 && menu.message, "failed duplicate stays on the original");
+	save.exhausts = NativeCharacterLibrary_Save;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(menu.outlet == 3 && menu.row == EXHAUST_POSITION && menu.layout.count == 4 &&
+	               !memcmp(&menu.exhausts.outlets[2], &menu.exhausts.outlets[3], sizeof(struct VehExhaustOutlet)),
+	               "duplicate opens an identical copy");
+	menu.row = EXHAUST_DUPLICATE;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	menu.row = EXHAUST_DUPLICATE;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(menu.layout.count == 5 && menu.outlet == 4, "duplicate stops at five");
+	MM_CharacterModels_Update(&menu, &entry, BTN_TRIANGLE, &save);
+	CTR_TEST_CHECK(menu.row == 4 && menu.firstRow > 0 && menu.outlet == VEH_EXHAUST_ALL, "back selects the copy in the list");
+	menu.row = 5;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	MM_CharacterModels_Update(&menu, &entry, BTN_TRIANGLE, &save);
+	CTR_TEST_CHECK(CharacterModels_Rows(&menu) == VEH_EXHAUST_MAX + 1 && s_characterFixture.exhausts.count == VEH_EXHAUST_MAX,
+	               "six outlets leave only reset below the list");
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlets == VEH_EXHAUST_MAX && s_previewFlames == VEH_EXHAUST_MAX, "list starts with both effects");
+	menu.row = 1;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(s_previewOutlets == 0, "opening an outlet clears all previous smoke");
+	struct VehExhaustOutlet initial = menu.exhausts.outlets[1];
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlets == 1 && s_previewOutlet == 1, "detail isolates the second outlet");
+	MM_CharacterModels_Update(&menu, &entry, BTN_LEFT, &save);
+	CTR_TEST_CHECK(menu.exhausts.outlets[1].x == initial.x, "coordinates are read-only outside adjustment mode");
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlet == 1 && s_previewOutlets == 1 && s_previewFlame == 1 && s_previewFlames == 1,
+	               "position isolates both effects for the second outlet");
+	MM_CharacterModels_Update(&menu, &entry, BTN_SQUARE, &save);
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlets == 1 && !s_previewFlames && menu.adjustment.active, "Square selects smoke while adjusting");
+	MM_CharacterModels_Update(&menu, &entry, BTN_SQUARE, &save);
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(!s_previewOutlets && s_previewFlames == 1 && s_previewFlame == 1, "flame mode clears old smoke");
+	MM_CharacterModels_Update(&menu, &entry, BTN_SQUARE, &save);
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlets == 1 && s_previewFlames == 1 && menu.adjustment.active, "Square cycles back to both");
+	uint16_t rotation = menu.rotation;
+	CTR_TEST_CHECK(rotation + MM_CHARACTER_SELECT_ANGLE_OFFSET == ANG_PI, "exhaust editing starts directly behind the kart");
+	pad->stickRX = 255;
+	pad->stickRY = 0;
+	MM_CharacterModels_Update(&menu, &entry, BTN_L2, &save);
+	CTR_TEST_CHECK(menu.adjustment.active && menu.row == EXHAUST_POSITION && menu.rotation == rotation &&
+	               menu.exhausts.outlets[1].x == initial.x - 1 && menu.exhausts.outlets[1].y == initial.y + 1 &&
+	               menu.exhausts.outlets[1].z == initial.z + 1, "from behind, right decreases X, up raises Y and L2 moves toward the nose");
+	pad->stickRX = pad->stickRY = 128;
+	MM_CharacterModels_Update(&menu, &entry, BTN_TRIANGLE, &save);
+	CTR_TEST_CHECK(!menu.adjustment.active && !memcmp(&initial, &menu.exhausts.outlets[1], sizeof(initial)),
+	               "back restores just the active field");
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlets == 1, "cancel stays in detail");
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	pad->stickRX = 192;
+	MM_CharacterModels_Update(&menu, &entry, 0, &save);
+	CTR_TEST_CHECK(menu.exhausts.outlets[1].x == initial.x, "a light touch retains fractional motion");
+	MM_CharacterModels_Update(&menu, &entry, 0, &save);
+	CTR_TEST_CHECK(menu.exhausts.outlets[1].x == initial.x - 1, "two half-speed steps move one coordinate");
+	pad->stickRX = 128;
+	MM_CharacterModels_Update(&menu, &entry, BTN_TRIANGLE, &save);
+	kart.matrix = (MATRIX){.m = {{0, 0, FP_ONE}, {0, FP_ONE, 0}, {-FP_ONE, 0, 0}}};
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	MM_CharacterModels_Update(&menu, &entry, BTN_RIGHT | BTN_UP, &save);
+	CTR_TEST_CHECK(menu.exhausts.outlets[1].x == initial.x - 1 && menu.exhausts.outlets[1].y == initial.y + 1 &&
+	               menu.exhausts.outlets[1].z == initial.z, "direction buttons keep the stick's local axes after a quarter turn");
+	MM_CharacterModels_Update(&menu, &entry, BTN_R2, &save);
+	CTR_TEST_CHECK(menu.exhausts.outlets[1].z == initial.z - 1 && menu.exhausts.outlets[1].x == initial.x - 1,
+	               "R2 changes only local Z after turning the preview");
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	MM_CharacterModels_Update(&menu, &entry, BTN_DOWN, &save);
+	CTR_TEST_CHECK(menu.row == EXHAUST_ROTATION, "confirm resumes navigation");
+	CTR_TEST_CHECK(s_characterFixture.exhausts.outlets[1].x == initial.x - 1, "confirm saves position without leaving the editor");
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlets == 1, "accept stays in detail");
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlet == 1 && s_previewOutlets == 1, "rotation isolates the selected outlet");
+	MM_CharacterModels_Update(&menu, &entry, BTN_DOWN, &save);
+	MM_CharacterModels_Update(&menu, &entry, BTN_TRIANGLE, &save);
+	CTR_TEST_CHECK(menu.exhausts.outlets[1].pitch == 0 && menu.exhausts.outlets[1].z == initial.z - 1,
+	               "cancelling aim keeps the accepted position");
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	pad->stickRX = 255;
+	pad->stickRY = 0;
+	pad->buttonsHeldCurrFrame = BTN_R1;
+	MM_CharacterModels_Update(&menu, &entry, 0, &save);
+	pad->stickRX = pad->stickRY = 128;
+	pad->buttonsHeldCurrFrame = 0;
+	save.exhausts = TestRefuseExhaustSave;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(menu.adjustment.active && menu.message && s_characterFixture.exhausts.outlets[1].pitch == 0,
+	               "a failed rotation save leaves the adjustment open for retry");
+	save.exhausts = NativeCharacterLibrary_Save;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(!menu.adjustment.active && !menu.message && s_characterFixture.exhausts.outlets[1].pitch == 1,
+	               "retry saves the angle directly");
+	CTR_TEST_CHECK(menu.layout.poses[1].position[0] == initial.x - 1 && menu.layout.poses[1].rotation[0][2] > 0 &&
+	               menu.exhausts.outlets[1].pitch == 1 && menu.rotation != rotation &&
+	               menu.exhausts.outlets[0].yaw == 0 && !entry.exhausts.configured && s_modelPrepares == prepares,
+	               "aiming updates one jet while R1 turns the view without reloading the model");
+	MM_CharacterModels_Update(&menu, &entry, BTN_TRIANGLE, &save);
+	s_previewOutlets = 0;
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlets == VEH_EXHAUST_MAX && (s_tracker.renderFlags & RENDER_FLAG_PARTICLES),
+	               "the preview emits racing smoke for all six outlets");
+	for (int i = VEH_EXHAUST_MAX; i > 0; i--)
+	{
+		menu.row = 0;
+		MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+		menu.row = EXHAUST_DELETE;
+		MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+		CTR_TEST_CHECK(menu.layout.count == i - 1 && menu.outlet == VEH_EXHAUST_ALL, "delete returns to the shorter list");
+	}
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlets == 0, "zero immediately clears the previous smoke");
+	s_tracker.drivers[MM_CHARACTER_PREVIEW_PLAYER] = previous;
+	CTR_TEST_CHECK(!menu.layout.count && CharacterModels_Rows(&menu) == 2, "zero leaves only add and reset");
+	MM_CharacterModels_Update(&menu, &entry, BTN_TRIANGLE, &save);
+	CTR_TEST_CHECK(s_characterFixture.exhausts.configured && !s_characterFixture.exhausts.count, "back preserves the saved zero count");
+	MM_CharacterModels_Open(&menu, &s_characterFixture, CHARACTER_MODEL_MENU_EXHAUSTS);
+	menu.row = 1;
+	MM_CharacterModels_Update(&menu, &s_characterFixture, BTN_CROSS, &save);
+	CTR_TEST_CHECK(!s_characterFixture.exhausts.configured && menu.layout.count == 2, "reset saves the standard pair immediately");
+	MM_CharacterModels_Close(&menu);
+}
+
 static void TestSharedCharacterModelMenu(void)
 {
 	CTR_TEST_SECTION("shared installed and import character model editor");
@@ -2830,22 +3053,52 @@ static void TestSharedCharacterModelMenu(void)
 	snprintf(entry->base, sizeof(entry->base), "polar");
 	snprintf(entry->directory, sizeof(entry->directory), "prepared/character");
 	s_modelChoices = 2;
-	const struct CharacterModelMenuSave save = {TestModelSave, TestAnimationSave, NULL};
+	struct GamepadBuffer *pad = &GAMEPADS->gamepad[0];
+	pad->stickRX = 128;
+	pad->buttonsHeldCurrFrame = 0;
+	const struct CharacterModelMenuSave save = {TestModelSave, TestAnimationSave, NativeCharacterLibrary_Save, NULL};
 	CTR_TEST_CHECK(MM_CharacterModels_Open(&menu, entry, CHARACTER_MODEL_MENU_MODELS),
 	               "the shared model menu scans the staged package independently of the installed library");
 	MM_CharacterModels_Update(&menu, entry, BTN_RIGHT, &save);
+	CTR_TEST_CHECK(menu.rotation == 0, "neutral input leaves the model still");
+	pad->stickRX = 255;
+	MM_CharacterModels_Update(&menu, entry, 0, &save);
+	uint16_t turned = menu.rotation;
+	CTR_TEST_CHECK(turned > 0, "right stick turns the preview");
+	pad->stickRX = 128;
 	CTR_TEST_CHECK(strstr(entry->models[NATIVE_CHARACTER_MODEL_HI], "models/hi.ctr") != NULL, "right from fallback selects the first available model");
 	MM_CharacterModels_Update(&menu, entry, BTN_DOWN, &save);
 	MM_CharacterModels_Update(&menu, entry, BTN_RIGHT, &save);
 	CTR_TEST_CHECK(strcmp(entry->models[NATIVE_CHARACTER_MODEL_HI], entry->models[NATIVE_CHARACTER_MODEL_MED]) == 0, "the same available model can be selected independently for MED");
 	MM_CharacterModels_Update(&menu, entry, BTN_LEFT, &save);
 	CTR_TEST_CHECK(entry->models[NATIVE_CHARACTER_MODEL_HI][0] != '\0' && entry->models[NATIVE_CHARACTER_MODEL_MED][0] == '\0', "changing MED to fallback preserves HI");
+	CTR_TEST_CHECK(menu.rotation == turned, "release and model changes preserve the angle");
+	pad->buttonsHeldCurrFrame = BTN_L1;
+	MM_CharacterModels_Update(&menu, entry, 0, &save);
+	CTR_TEST_CHECK(menu.rotation < turned, "held left shoulder rotates without a tap");
+	pad->buttonsHeldCurrFrame = BTN_R1;
+	MM_CharacterModels_Update(&menu, entry, 0, &save);
+	pad->buttonsHeldCurrFrame = 0;
+	CTR_TEST_CHECK(menu.rotation == turned, "opposite shoulder restores the angle");
+	MM_CharacterModels_Update(&menu, entry, 0, &save);
 	int prepares = s_modelPrepares;
 	MM_CharacterModels_Draw(&menu, entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(!strcmp(s_lastPrompt, "Rotate"), "the footer shows rotation controls");
+	menu.message = "Save failed";
+	MM_CharacterModels_Draw(&menu, entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(!strcmp(s_lastPrompt, menu.message), "save errors take precedence over rotation controls");
+	CTR_TEST_CHECK(s_previewRotation == turned, "drawing uses the angle prepared during input");
 	CTR_TEST_CHECK(s_modelPrepares == prepares, "drawing uses the preview prepared during input and performs no model discovery or loading");
 	CTR_TEST_CHECK(!MM_CharacterModels_Update(&menu, entry, BTN_TRIANGLE, &save) && menu.models == NULL,
 	               "back releases shared model and viewport resources");
 	CTR_TEST_CHECK(MM_CharacterModels_Open(&menu, entry, CHARACTER_MODEL_MENU_ANIMATIONS), "the animation page opens over the same package");
+	CTR_TEST_CHECK(menu.rotation == 0, "reopening resets the preview angle");
+	pad->stickRX = 0;
+	MM_CharacterModels_Update(&menu, entry, 0, &save);
+	pad->stickRX = 255;
+	MM_CharacterModels_Update(&menu, entry, 0, &save);
+	pad->stickRX = 128;
+	CTR_TEST_CHECK(menu.rotation == 0, "opposite stick inputs cancel across angle wraparound");
 	MM_CharacterModels_Update(&menu, entry, BTN_RIGHT, &save);
 	CTR_TEST_CHECK(entry->animations[NATIVE_CHARACTER_ANIMATION_TURN] == NATIVE_CHARACTER_SOURCE_FALLBACK,
 	               "a model without its own frames steps from off to fallback, skipping custom");
@@ -2947,6 +3200,7 @@ int main(void)
 	TestTrackImportMenu();
 	TestCharacterManagementMenu();
 	TestSharedCharacterModelMenu();
+	TestExhaustEditor();
 	TestSharedCharacterVoiceMenu();
 	CTR_TEST_SECTION("Main-menu session");
 	TestSession(CONFIG_MENU_MAIN, MAIN_MENU);

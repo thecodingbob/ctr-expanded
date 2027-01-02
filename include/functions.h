@@ -671,6 +671,8 @@ void MainStats_ClearBattleVS(void);
 void MainStats_RestartRaceCountLoss(void);
 
 void Particle_UpdateAllParticles(void);
+void Particle_UpdateNew(struct Particle *previousHead);
+void Particle_ClearLocal(const struct Instance *owner, int cameraID);
 void Particle_RenderList(struct PushBuffer *pb, void *particleList);
 
 void PickupBots_Init(void);
@@ -818,7 +820,7 @@ struct Driver *VehBirth_Player(int index);
 
 struct Terrain *VehAfterColl_GetTerrain(u32 terrainType);
 u32 VehCalc_FastSqrt(u32 n, u32 shift);
-struct Particle *VehEmitter_Exhaust(struct Driver *driver, VECTOR *pos, VECTOR *vel);
+void VehEmitter_PreviewExhaust(struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID, int outlet);
 void VehEmitter_Sparks_Ground(struct Driver *driver, struct ParticleEmitter *emSet);
 void VehEmitter_Terrain_Ground(struct Driver *driver, struct ParticleEmitter *emSet);
 void VehEmitter_Sparks_Wall(struct Driver *driver, struct ParticleEmitter *emSet);
@@ -932,6 +934,8 @@ void VehFire_Audio(struct Driver *driver, int speed_cap);
 void VehFire_Increment(struct Driver *driver, int reserves, u32 type, int fireLevel);
 void VehFire_SetLevel(struct Driver *driver, struct Turbo *turbo, int fireLevel);
 void VehFire_SetReserves(struct Driver *driver, int reserves);
+void VehTurbo_PreviewFlames(struct Turbo *preview, struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID, int outlet);
+void VehTurbo_ClearPreview(struct Turbo *preview);
 void VehTurbo_ProcessBucket(struct Thread *turboThread);
 void VehTurbo_ThTick(struct Thread *t);
 void VehTurbo_ThDestroy(struct Thread *t);
@@ -1063,7 +1067,7 @@ void MM_Characters_Pick(struct CharacterReference current, MM_CharacterPicked pi
 void MM_Characters_HideDrivers(void);
 // Racer models show their wheels; podium poses have no kart to put them on.
 // animation plays one racing animation; -1 shows the straight pose.
-void MM_Characters_DrawPreview(const RECT *window, struct Model *model, bool wheels, int animation);
+void MM_Characters_DrawPreview(const RECT *window, struct Model *model, bool wheels, int animation, int rotation);
 void MM_Characters_ClosePreview(void);
 b32 MM_Characters_PreviewActive(void);
 void MM_Characters_MenuProc(struct RectMenu *unused);

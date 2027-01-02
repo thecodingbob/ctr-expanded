@@ -38,6 +38,9 @@ Shared menu pieces:
 
 - `game/230/menu-helpers/MM_ContentMenu.c` draws metadata rows and sets up the text
   editor for tracks and characters.
+- `game/230/menu-helpers/MM_CharacterExhaust.c` saves list changes and resets
+  immediately. It saves field edits on confirmation to the installed library
+  or the pending import. See [Exhausts](features/CUSTOM_CHARACTERS.md#exhausts).
 - `include/text/content_text.h` owns display-safe text conversion, fitting and
   scrolling; metadata limits live in `include/custom-content/content_limits.h`.
 - `platform/native_ini.c` (`NativeIni_Update`, `NativeIni_ValidText`) updates

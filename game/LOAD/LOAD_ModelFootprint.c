@@ -5,6 +5,7 @@
 // reads vertices as the animation rebuild does, so retail and custom models agree.
 
 #include <model_footprint.h>
+#include "LOAD_ModelVertexCount.h"
 
 enum
 {
@@ -86,7 +87,7 @@ static bool ModelFootprint_Measure(const struct Model *model, struct ModelFootpr
 {
 	if (model == NULL || model->numHeaders <= 0) { return false; }
 	const struct ModelHeader *header = &model->headers[0];
-	int count = CharacterAnim_VertexCount(header);
+	int count = LOAD_ModelVertexCount(header);
 	if (count < 2 || count > MODEL_FOOTPRINT_MAX_VERTICES) { return false; }
 	const u32 *deltas;
 	const struct ModelFrame *rest = CharacterAnim_RestFrame(header, &deltas);

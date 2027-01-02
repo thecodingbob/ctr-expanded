@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/Vehicle/VehExhaustPose.h>
 #include <custom-characters/character_resources.h>
 #include <platform/custom-characters/native_character_model.h>
 #include <platform/custom-characters/native_character_textures.h>
@@ -243,6 +244,7 @@ struct CharacterModelRequest
 	const char *identity;
 	const char *modelPath;
 	const unsigned char *animations;
+	const struct VehExhaustProfile *exhausts;
 	int detail;
 	enum CharacterModelContext context;
 };
@@ -331,6 +333,11 @@ static struct Model *LOAD_ResolveCustomCharacterModel(const struct CharacterMode
 		cached->attempted = true;
 		cached->detail = request->detail;
 		cached->model = LOAD_ReadCustomDriverModel(path);
+		if (cached->model && request->exhausts && request->exhausts->configured)
+		{
+			VehExhaust_Prepare(&cached->exhausts, request->exhausts);
+			cached->hasExhaustLayout = true;
+		}
 		LOAD_AnimateCharacterModel(cached->model, request->baseID, request->detail, request->animations, false);
 	}
 	return cached != NULL && strcmp(cached->identity, request->identity) == 0 ? cached->model : NULL;
@@ -340,7 +347,7 @@ static struct CharacterModelRequest LOAD_SelectionModelRequest(const struct Cust
 {
 	return (struct CharacterModelRequest){
 		.baseID = selection->baseID, .context = CHARACTER_MODEL_DRIVER, .identity = selection->identity,
-		.modelPath = selection->modelPaths[detail], .animations = selection->animations, .detail = detail,
+		.exhausts = &selection->exhausts, .modelPath = selection->modelPaths[detail], .animations = selection->animations, .detail = detail,
 	};
 }
 

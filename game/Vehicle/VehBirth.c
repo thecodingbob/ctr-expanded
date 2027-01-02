@@ -1,4 +1,5 @@
 #include "VehCommon.h"
+#include "VehExhaustPose.h"
 #include "VehicleRetailMemory.h"
 #include <game/adventure-rules/AdventureSession.h>
 #include <custom-characters/character_resources.h>
@@ -647,6 +648,7 @@ void VehBirth_NonGhost(struct Thread *t, int index)
 
 	d->driverID = playerIndex;
 	d->instSelf = inst;
+	VehExhaust_Bind(d);
 
 	VehBirth_TireSprites(t);
 	// NOTE(aalhendi): Retail leaves terrainMeta2 unset until COLL_FIXED;

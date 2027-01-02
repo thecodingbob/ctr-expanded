@@ -7,11 +7,20 @@
 struct GameTracker;
 struct Model;
 
-// One page lists every model role, the other every racing animation; both preview below.
+// Pages share the rotating model preview.
 enum CharacterModelMenuPage
 {
 	CHARACTER_MODEL_MENU_MODELS,
 	CHARACTER_MODEL_MENU_ANIMATIONS,
+	CHARACTER_MODEL_MENU_EXHAUSTS,
+};
+
+enum CharacterExhaustPreview
+{
+	EXHAUST_PREVIEW_BOTH,
+	EXHAUST_PREVIEW_SMOKE,
+	EXHAUST_PREVIEW_FLAME,
+	EXHAUST_PREVIEW_COUNT,
 };
 
 struct CharacterModelMenu
@@ -24,6 +33,18 @@ struct CharacterModelMenu
 	const char *message;
 	struct Model *preview;
 	int previewBase;
+	uint16_t rotation;
+	struct VehExhaustProfile exhausts;
+	struct VehExhaustLayout layout;
+	int outlet;
+	enum CharacterExhaustPreview exhaustPreview;
+	struct
+	{
+		bool active;
+		bool wasConfigured;
+		struct VehExhaustOutlet original;
+		int remainder[3];
+	} adjustment;
 	bool previewWheels;
 	// The animation the preview plays, or -1 for the straight pose.
 	int previewAnimation;
@@ -31,14 +52,16 @@ struct CharacterModelMenu
 	bool customAnimations[NATIVE_CHARACTER_ANIMATIONS];
 };
 
-// Screen-specific persistence of a model role or an animation source.
+// Screen-specific persistence for installed packages and staged imports.
 struct CharacterModelMenuSave
 {
 	int (*model)(const struct NativeCharacterMetadata *entry, int detail, const char *relative, void *context);
 	int (*animation)(const struct NativeCharacterMetadata *entry, int animation, int source, void *context);
+	int (*exhausts)(const struct NativeCharacterMetadata *edited);
 	void *context;
 };
 
+enum { MM_CHARACTER_PREVIEW_PLAYER = 1, MM_CHARACTER_SELECT_ANGLE_OFFSET = 400 };
 int MM_CharacterModels_Open(struct CharacterModelMenu *menu, const struct NativeCharacterMetadata *entry, enum CharacterModelMenuPage page);
 void MM_CharacterModels_Close(struct CharacterModelMenu *menu);
 int MM_CharacterModels_Update(struct CharacterModelMenu *menu, const struct NativeCharacterMetadata *entry,

@@ -1,5 +1,7 @@
 #include <common.h>
+#include <game/SplitScreen.h>
 #include <character_defaults.h>
+#include <custom-characters/character_model_menu.h>
 #include <game/custom-characters/character_adventure.h>
 #include <custom-characters/character_resources.h>
 #include <widescreen.h>
@@ -28,7 +30,6 @@ enum
 	MM_CHARACTER_SELECT_TRANSITION_FRAMES = 0xc,
 	MM_CHARACTER_SELECT_TRANSITION_STEP = 8,
 	MM_CHARACTER_SELECT_ANGLE_STEP = 0x400,
-	MM_CHARACTER_SELECT_ANGLE_OFFSET = 400,
 	MM_CHARACTER_SELECT_SPIN_STEP = 0x40,
 	MM_CHARACTER_SELECT_LAYOUT_1P = 0,
 	MM_CHARACTER_SELECT_LAYOUT_2P = 1,
@@ -984,29 +985,22 @@ static bool MM_Characters_FinishPick(void)
 
 void MM_Characters_HideDrivers(void)
 {
-	s16 playerIndex;
-
-	for (playerIndex = 0; playerIndex < MM_CHARACTER_SELECT_MAX_PLAYERS; playerIndex++)
+	SplitScreen_InitViews(GAME_TRACKER, 1);
+	for (int playerIndex = 0; playerIndex < MM_CHARACTER_SELECT_MAX_PLAYERS; playerIndex++)
 	{
-		PushBuffer_Init(&GAME_TRACKER->pushBuffer[playerIndex], 0, 1);
-
 		GAME_TRACKER->drivers[playerIndex]->instSelf->flags |= HIDE_MODEL;
 	}
-
-	return;
 }
 
 // Spinning model in a framed window, presented like a 1P selection window. The
 // second viewport is used because the title scene draws only in the first one.
 // MM_Characters_ClosePreview restores the viewports and the instance's model.
-enum { MM_CHARACTER_PREVIEW_PLAYER = 1 };
 
 // Everything the preview changes, restored when it closes. The caller may then
 // release the previewed model's storage.
 static struct
 {
 	bool active;
-	u16 angle;
 	RECT rect;
 	int distanceToScreenCurr;
 	int distanceToScreenPrev;
@@ -1037,7 +1031,9 @@ void MM_Characters_ClosePreview(void)
 	pb->pos = s_characterPreview.pos;
 	pb->rot = s_characterPreview.rot;
 	gGT->cameraDC[MM_CHARACTER_PREVIEW_PLAYER].cameraMode = s_characterPreview.cameraMode;
-	gGT->renderFlags = (gGT->renderFlags & ~RENDER_FLAG_TIRES) | (s_characterPreview.renderFlags & RENDER_FLAG_TIRES);
+	Particle_ClearLocal(inst, MM_CHARACTER_PREVIEW_PLAYER);
+	const u32 previewFlags = RENDER_FLAG_TIRES | RENDER_FLAG_PARTICLES;
+	gGT->renderFlags = (gGT->renderFlags & ~previewFlags) | (s_characterPreview.renderFlags & previewFlags);
 	inst->flags = s_characterPreview.flags;
 	inst->model = s_characterPreview.model;
 	inst->matrix = s_characterPreview.matrix;
@@ -1054,7 +1050,6 @@ void MM_Characters_ClosePreview(void)
 static void MM_Characters_OpenPreview(struct GameTracker *gGT, struct PushBuffer *pb, struct Instance *inst)
 {
 	s_characterPreview.active = true;
-	s_characterPreview.angle = MM_CHARACTER_SELECT_ANGLE_OFFSET;
 	s_characterPreview.playing = -1;
 	s_characterPreview.clock = 0;
 	s_characterPreview.rect = pb->rect;
@@ -1103,7 +1098,7 @@ static void MM_Characters_PlayPreview(struct Instance *inst, int animation)
 	inst->animFrame = (s16)frame;
 }
 
-void MM_Characters_DrawPreview(const RECT *window, struct Model *model, bool wheels, int animation)
+void MM_Characters_DrawPreview(const RECT *window, struct Model *model, bool wheels, int animation, int rotation)
 {
 	enum { PREVIEW_PLAYER = MM_CHARACTER_PREVIEW_PLAYER };
 	struct GameTracker *gGT = GAME_TRACKER;
@@ -1114,10 +1109,10 @@ void MM_Characters_DrawPreview(const RECT *window, struct Model *model, bool whe
 	SVec3 position = {MM_CHARACTER_SELECT_DRIVER_POS.x,
 	                  MM_CHARACTER_SELECT_LAYOUT_DRIVER_POS_Y[MM_CHARACTER_SELECT_LAYOUT_1P],
 	                  MM_CHARACTER_SELECT_LAYOUT_DRIVER_POS_Z[MM_CHARACTER_SELECT_LAYOUT_1P]};
-	SVec3 rot = {MM_CHARACTER_SELECT_DRIVER_ROT.x, (s16)(MM_CHARACTER_SELECT_DRIVER_ROT.y + s_characterPreview.angle), MM_CHARACTER_SELECT_DRIVER_ROT.z};
+	SVec3 rot = MM_CHARACTER_SELECT_DRIVER_ROT;
+	rot.y += MM_CHARACTER_SELECT_ANGLE_OFFSET + rotation;
 	MenuModelPreview_Present(PREVIEW_PLAYER, window, model, wheels, &position, &rot, MM_CHARACTER_SELECT_DISTANCE_TO_SCREEN, true);
 	MM_Characters_PlayPreview(inst, animation);
-	s_characterPreview.angle += MM_CHARACTER_SELECT_SPIN_STEP;
 
 	Color color;
 	MM_Characters_AnimateColors((u8 *)&color, 0, 1);

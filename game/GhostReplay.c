@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/Vehicle/VehExhaustPose.h>
 #include <platform/custom-tracks/native_track_library.h>
 #include <custom-characters/character_resources.h>
 
@@ -453,6 +454,7 @@ void GhostReplay_Init1(void)
 		inst->depthBiasSecondary = 0xc;
 		inst->flags |= OWNER_PUSHBUFFER_GATE;
 		ghostDriver->instSelf = inst;
+		VehExhaust_Bind(ghostDriver);
 		VehBirth_TireSprites(t);
 		VehBirth_SetConsts(ghostDriver);
 
@@ -535,6 +537,7 @@ void GhostReplay_Init2(void)
 			name = GHOST_NAME_HUMAN;
 		}
 		INSTANCE_Birth(inst, model, name, inst->thread, 7);
+		VehExhaust_Bind(driver);
 		GhostReplay_ThTick(thread);
 
 		// NOTE(aalhendi): Retail retains these cache snapshots after the first tick.

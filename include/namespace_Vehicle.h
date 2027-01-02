@@ -2,6 +2,7 @@
 #define CTR_NATIVE_NAMESPACE_VEHICLE_H
 
 #include <ctr_math.h>
+#include <game/Vehicle/VehExhaust.h>
 
 struct Thread;
 struct Driver;
@@ -713,9 +714,19 @@ struct MetaPhys
 };
 
 
+enum { TURBO_FRAME_COUNT = STATIC_TURBO_EFFECT7 - STATIC_TURBO_EFFECT + 1, TURBO_FRAME_VERTICES = 57 };
+
+struct CenteredFlame
+{
+	struct Model model;
+	struct ModelHeader header;
+	struct ModelFrame frame;
+	u8 vertices[TURBO_FRAME_VERTICES][3];
+};
+
 struct Turbo
 {
-	struct Instance *inst;
+	int flameCount;
 	struct Driver *driver;
 
 	// 0x8
@@ -748,6 +759,8 @@ struct Turbo
 	// Set to 96 (which makes fire invisible for 0.1 seconds, 96 / 1000 = 96ms = 0.1s) when obtaining turbo from certain sources, namely those from
 	// power-sliding (used to make fire pop with each power-slide)
 	s16 fireVisibilityCooldown;
+	struct Instance *flames[VEH_EXHAUST_MAX];
+	u8 requestedFlames;
 };
 
 struct BotPhysics
@@ -1982,6 +1995,7 @@ struct Driver
 
 	s8 maskIsAku; // -1=unset, 0=Uka, 1=Aku — pre-decided at item assignment
 	bool boolHadMaskBeforeOOB; // set by OOB rescue: 1 if player had mask before going OOB
+	s16 exhaustModelSlot; // One-based model cache slot, -1 for standard outlets, 0 before binding.
 	s32 clockReceive;
 	float kartScale; // 1.0f = retail; 0.0f falls back to 1.0f.
 };
