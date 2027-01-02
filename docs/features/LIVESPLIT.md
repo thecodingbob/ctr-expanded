@@ -9,8 +9,8 @@ on the same computer.
    four hub bosses and N. Oxide.
 2. Right-click LiveSplit and choose **Control > Start TCP Server**. Keep the
    default port, `16834`.
-3. In Expanded, turn on **LiveSplit** under **Options > Game > General**, or set
-   `live_split = true` in `config.ini`.
+3. In Expanded, turn on **LiveSplit** under **Options > Game > Adventure**, or set
+   `live_split = true` under `[Adventure]` in `config.ini`.
 
 Start the LiveSplit server before the run. Expanded looks for it every two
 seconds, but splits made while it is not connected are not sent later.
