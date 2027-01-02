@@ -53,6 +53,7 @@ static bool WaitFor(bool wanted)
 	{
 		NativeLiveSplitClient_Update(port, now);
 		SDL_Delay(1);
+		now++;
 	}
 	return NativeLiveSplitClient_IsConnected() == wanted;
 }
@@ -91,6 +92,9 @@ int main(void)
 	CTR_TEST_SECTION("server leaves and returns");
 	LiveSplit_CloseSocket(peer);
 	LiveSplit_CloseSocket(listener);
+	NativeLiveSplitClient_Update(port, now);
+	CTR_TEST_CHECK(NativeLiveSplitClient_IsConnected(), "the next frame does not poll the peer again");
+	now += LIVESPLIT_CHECK_INTERVAL_MS;
 	CTR_TEST_CHECK(WaitFor(false), "notices that LiveSplit closed");
 	Listen();
 	now += LIVESPLIT_RETRY_MS;

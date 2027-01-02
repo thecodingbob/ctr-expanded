@@ -37,6 +37,7 @@ enum
 {
 	LIVESPLIT_RETRY_MS = 2000,
 	LIVESPLIT_CONNECT_TIMEOUT_MS = 5000,
+	LIVESPLIT_CHECK_INTERVAL_MS = 250,
 	LIVESPLIT_LINE_SIZE = 64,
 };
 
@@ -170,6 +171,7 @@ static void LiveSplit_FinishConnect(uint64_t nowMS)
 		return;
 	}
 	s_connected = true;
+	s_deadlineMS = nowMS + LIVESPLIT_CHECK_INTERVAL_MS;
 }
 
 // LiveSplit answers none of the commands sent here, so data only needs dropping.
@@ -194,8 +196,9 @@ void NativeLiveSplitClient_Update(uint16_t port, uint64_t nowMS)
 	{
 		LiveSplit_FinishConnect(nowMS);
 	}
-	else
+	else if (nowMS >= s_deadlineMS)
 	{
+		s_deadlineMS = nowMS + LIVESPLIT_CHECK_INTERVAL_MS;
 		LiveSplit_CheckOpen(nowMS);
 	}
 }
