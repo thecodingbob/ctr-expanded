@@ -16,6 +16,6 @@ gh release create "$TAG" \
     --draft \
     --title "Crash Team Racing Expanded $version" \
     --generate-notes \
-    "$windows" "$windows.sha256" "$linux" "$linux.sha256"
+    "$windows" "$windows.sha256" dist/SHA256SUMS.txt "$linux" "$linux.sha256"
 
 echo "Draft release $TAG is ready."

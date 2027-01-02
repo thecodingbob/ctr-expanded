@@ -1,0 +1,27 @@
+#include <winver.h>
+
+1 ICON "resources/ctr-expanded.ico"
+
+1 VERSIONINFO
+ FILEVERSION @ctr_file_version@
+ PRODUCTVERSION @ctr_file_version@
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Crash Team Racing Expanded\0"
+            VALUE "FileVersion", "@CRASH_TEAM_RACING_EXPANDED_VERSION@\0"
+            VALUE "InternalName", "crash_team_racing_expanded\0"
+            VALUE "OriginalFilename", "crash_team_racing_expanded.exe\0"
+            VALUE "ProductName", "Crash Team Racing Expanded\0"
+            VALUE "ProductVersion", "@CRASH_TEAM_RACING_EXPANDED_VERSION@\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

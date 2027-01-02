@@ -4,7 +4,8 @@
 
 .DESCRIPTION
     Packages the game, resources, xdelta3 decoder, notices and README in a
-    ZIP archive and writes its SHA-256 checksum beside it.
+    ZIP archive. Publishes SHA256SUMS.txt for the binaries both inside the
+    archive and beside it, along with the archive checksum.
 
 .PARAMETER Version
     The release version, with or without the leading v.
@@ -71,6 +72,13 @@ try {
     # BOM, which Set-Content would not do identically across PowerShell editions.
     [System.IO.File]::WriteAllText((Join-Path $staging 'README.txt'), $readme)
 
+    $manifest = Join-Path $staging 'SHA256SUMS.txt'
+    $entries = foreach ($path in @($executableName, 'assets/tools/xdelta3.exe')) {
+        $digest = (Get-FileHash -LiteralPath (Join-Path $staging $path) -Algorithm SHA256).Hash.ToLowerInvariant()
+        "$digest  $path"
+    }
+    [System.IO.File]::WriteAllText($manifest, ($entries -join "`n") + "`n")
+
     $dist = Join-Path $RepoRoot $DistDir
     New-Item -ItemType Directory -Path $dist -Force | Out-Null
     $archivePath = Join-Path $dist "$packageName.zip"
@@ -88,6 +96,8 @@ try {
     $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
     Set-Content -LiteralPath "$archivePath.sha256" -Value "$hash  $packageName.zip`n" -Encoding ascii -NoNewline
 
+    Copy-Item -LiteralPath $manifest -Destination $dist
+    Write-Host "Wrote $dist/SHA256SUMS.txt"
     Write-Host "Wrote $archivePath"
     Write-Host "Wrote $archivePath.sha256"
     Get-ChildItem -LiteralPath $staging | ForEach-Object { Write-Host "  $($_.Name)" }
