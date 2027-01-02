@@ -63,7 +63,7 @@ static void RomMenu_Draw(struct GameTracker *gGT, uint32_t *ot)
 	const char *above = NULL;
 	if (s_romMenu.page == ROM_CONFIRM)
 	{
-		const char *labels[] = {LANG_GetString(LNG_CANCEL), LANG_GetString(LNG_EXPANDED_TRACKS_CONFIRM_IMPORT)};
+		const char *labels[] = {LANG_GetString(LNG_CANCEL), LANG_GetString(LNG_EXPANDED_CONTENT_CONFIRM_IMPORT)};
 		FullScreenMenu_DrawPrompt(LANG_GetString(LNG_EXPANDED_ROM_MISMATCH), ot);
 		FullScreenMenu_DrawScreen(title, 0, &s_romMenu.scroll, len(labels), s_romMenu.choice,
 		                          FullScreenMenu_DrawTextListRow, labels, gGT, ot);

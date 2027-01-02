@@ -50,7 +50,7 @@ static SDL_EnumerationResult SDLCALL TrackInstall_Publish(void *userdata, const 
 			struct NativeTrackRegistry *candidate = NativeTrackRegistry_Create();
 			if (candidate == NULL || !NativeTrackLibrary_ReadDirectory(candidate, target, folder))
 			{
-				publish->error = LNG_EXPANDED_PATCH_READ_IMPORTED_FAILED;
+				publish->error = LNG_EXPANDED_PATCH_READ_IMPORTED_TRACK_FAILED;
 			}
 			else
 			{
@@ -80,7 +80,7 @@ static enum ExpandedLngString TrackInstall_Prepared(const struct TrackReviewSele
 	{
 		error = LNG_EXPANDED_PATCH_CANCELLED;
 	}
-	if (error == LNG_RESULT_OK && publish.count == 0) { error = LNG_EXPANDED_PATCH_NONE_SELECTED; }
+	if (error == LNG_RESULT_OK && publish.count == 0) { error = LNG_EXPANDED_PATCH_NO_TRACKS_SELECTED; }
 	if (error != LNG_RESULT_OK)
 	{
 		for (int i = 0; i < publish.count; i++)

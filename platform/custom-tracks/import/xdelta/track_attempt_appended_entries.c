@@ -81,7 +81,7 @@ static enum ExpandedLngString TrackAppended_ImportAppended(const char *patchName
 	char levPath[PATCH_PATH_BYTES], vrmPath[PATCH_PATH_BYTES], name[PATCH_NAME_BYTES];
 	if (!ContentImport_Path(levPath, directory, "data.lev") || !ContentImport_Path(vrmPath, directory, "data.vrm"))
 	{
-		return LNG_EXPANDED_PATCH_PREPARE_EXTRA_FAILED;
+		return LNG_EXPANDED_PATCH_PREPARE_EXTRA_TRACK_FILES_FAILED;
 	}
 	bool saved = converted ? SDL_SaveFile(levPath, converted, convertedSize) : PatchExtract_BigEntry(patched, firstIndex + lev, levPath);
 	if (!saved || !PatchExtract_BigEntry(patched, firstIndex + vrm, vrmPath))
@@ -91,7 +91,7 @@ static enum ExpandedLngString TrackAppended_ImportAppended(const char *patchName
 	struct TrackPairCheck check = {.lev = levPath, .vrm = vrmPath};
 	if (!SDL_EnumerateDirectory(prepared, TrackLoaderTables_CheckPreparedPair, &check) || check.failed)
 	{
-		return LNG_EXPANDED_PATCH_COMPARE_EXTRA_FAILED;
+		return LNG_EXPANDED_PATCH_COMPARE_EXTRA_TRACK_FILES_FAILED;
 	}
 	if (check.duplicate)
 	{
@@ -100,7 +100,7 @@ static enum ExpandedLngString TrackAppended_ImportAppended(const char *patchName
 	}
 	SDL_snprintf(name, sizeof(name), "%s-entry%u", patchName, firstIndex + lev);
 	enum ExpandedLngString error = NativeTrackImport_Directory(prepared, directory, name);
-	if (error == LNG_EXPANDED_IMPORT_INVALID_FILES || error == LNG_EXPANDED_IMPORT_INVALID_METADATA_FILES) { return LNG_RESULT_OK; }
+	if (error == LNG_EXPANDED_IMPORT_INVALID_TRACK_FILES || error == LNG_EXPANDED_IMPORT_INVALID_TRACK_METADATA_FILES) { return LNG_RESULT_OK; }
 	if (error == LNG_RESULT_OK)
 	{
 		(*count)++;
@@ -128,7 +128,7 @@ static enum ExpandedLngString TrackAttempt_AppendedEntries(const char *patchName
 	if (entries == NULL || !SDL_CreateDirectory(prepared) || !SDL_CreateDirectory(directory))
 	{
 		SDL_free(entries);
-		return LNG_EXPANDED_PATCH_PREPARE_EXTRA_FAILED;
+		return LNG_EXPANDED_PATCH_PREPARE_EXTRA_TRACK_FILES_FAILED;
 	}
 	enum ExpandedLngString error = LNG_RESULT_OK;
 	for (unsigned int i = 0; i < appended && error == LNG_RESULT_OK; i++)

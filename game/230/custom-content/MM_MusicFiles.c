@@ -388,9 +388,9 @@ static void MusicFiles_DrawRow(const void *context, int row, int y, bool selecte
 		FullScreenMenu_DrawRowLabel(name, y, ot);
 		return;
 	}
-	static const int labels[] = {LNG_EXPANDED_CONTENT_MUSIC, LNG_EXPANDED_TRACKS_IMPORT, LNG_EXPANDED_TRACKS_NAME,
+	static const int labels[] = {LNG_EXPANDED_CONTENT_MUSIC, LNG_EXPANDED_CONTENT_IMPORT, LNG_EXPANDED_TRACKS_NAME,
 	    LNG_EXPANDED_TRACKS_AUTHOR, LNG_EXPANDED_CONTENT_MUSIC_GAIN, LNG_EXPANDED_CONTENT_MUSIC_FORMAT, LNG_EXPANDED_CONTENT_MUSIC_LOOP,
-	    LNG_EXPANDED_CONTENT_MUSIC_DELETE, LNG_EXPANDED_TRACKS_CONFIRM_IMPORT};
+	    LNG_EXPANDED_CONTENT_MUSIC_DELETE, LNG_EXPANDED_CONTENT_CONFIRM_IMPORT};
 	const struct MusicEdit *edit = MusicFiles_Edit();
 	enum MusicField field = MusicFiles_Field(row);
 	int label = field == FILES_SUBMIT && s_musicFiles.manage ? LNG_MEMCARD_SAVE_ACTION : labels[field];
@@ -446,7 +446,7 @@ static void MusicFiles_Draw(void)
 	case FILES_DETAIL:
 	{
 		const struct MusicEdit *edit = MusicFiles_Edit();
-		if (!s_musicFiles.manage) { title = LANG_GetString(LNG_EXPANDED_TRACKS_REVIEW_IMPORT); }
+		if (!s_musicFiles.manage) { title = LANG_GetString(LNG_EXPANDED_CONTENT_REVIEW_IMPORT); }
 		if (s_musicFiles.editing) { message = LNG_EXPANDED_TRACKS_EDIT_PROMPT; }
 		else if (!message && edit->duplicate) { message = LNG_EXPANDED_CONTENT_MUSIC_DUPLICATE; }
 		const char *name = s_musicFiles.manage ? s_musicFiles.rows[s_musicFiles.index].source->name : edit->review->songs[0].sources->name;

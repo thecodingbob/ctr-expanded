@@ -127,7 +127,7 @@ const char *LANG_GetString(s32 index)
 	case LNG_CANCEL: return "Cancel";
 	case LNG_EXPANDED_ROM_MISSING: return "Missing";
 	case LNG_EXPANDED_TRACKS_REFRESH_SUMMARY: return "TRACKS: {tracks}  REJECTED: {rejected}";
-	case LNG_EXPANDED_TRACKS_IMPORT: return "Import";
+	case LNG_EXPANDED_CONTENT_IMPORT: return "Import";
 	case LNG_EXPANDED_CONTENT_CHARACTERS: return "Characters";
 	case LNG_EXPANDED_TRACKS_AUTHOR: return "Author";
 	case LNG_EXPANDED_TRACKS_MODES: return "Modes";

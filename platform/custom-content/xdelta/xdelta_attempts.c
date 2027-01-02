@@ -240,7 +240,7 @@ static enum ExpandedLngString XdeltaCharacter_Embedded(struct XdeltaRun *run)
 static enum ExpandedLngString XdeltaAttempts_Characters(struct XdeltaRun *run)
 {
 	static const struct XdeltaAttempt attempts[] = {
-		{"retail slots", LNG_EXPANDED_CONTENT_LOG_RETAIL_SLOTS, XdeltaCharacter_RetailSlots, false, XdeltaRun_CharacterCount},
+		{"retail slots", LNG_EXPANDED_CONTENT_LOG_RETAIL_CHARACTERS, XdeltaCharacter_RetailSlots, false, XdeltaRun_CharacterCount},
 		{"short voices", LNG_EXPANDED_CONTENT_LOG_SHORT_VOICES, XdeltaCharacter_ShortVoices, false, XdeltaRun_ShortVoiceCount},
 		{"appended entries", LNG_EXPANDED_CONTENT_LOG_APPENDED_CHARACTERS, XdeltaCharacter_AppendedEntries, false, XdeltaRun_CharacterCount},
 		{"names", LNG_EXPANDED_CONTENT_LOG_CHARACTER_NAMES, XdeltaCharacter_Names, false, XdeltaRun_CharacterNameCount},

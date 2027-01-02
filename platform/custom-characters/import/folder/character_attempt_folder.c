@@ -74,11 +74,11 @@ static enum ExpandedLngString CharacterFolder_ValidatePackage(const struct Nativ
 		        CharacterImport_Path(path, metadata->directory, relative) && CharacterImport_ValidModel(path);
 	}
 	NativeCharacterModels_Free(models);
-	if (!found) { return LNG_EXPANDED_IMPORT_MISSING_FILES; }
+	if (!found) { return LNG_EXPANDED_IMPORT_MISSING_CHARACTER_MODEL; }
 	for (int detail = 0; detail < NATIVE_CHARACTER_MODEL_DETAILS; detail++)
 	{
 		const char *model = NativeCharacterLibrary_ModelPath(metadata, detail);
-		if (model != NULL && !CharacterImport_ValidModel(model)) { return LNG_EXPANDED_IMPORT_INVALID_FILES; }
+		if (model != NULL && !CharacterImport_ValidModel(model)) { return LNG_EXPANDED_IMPORT_INVALID_CHARACTER_FILES; }
 	}
 	return LNG_RESULT_OK;
 }
@@ -160,13 +160,13 @@ static enum ExpandedLngString CharacterFolder_DefaultPackage(const struct Native
 	}
 	CharacterFolder_DefaultModels(metadata);
 	CharacterFolder_DefaultVoices(metadata);
-	if (NativeCharacterLibrary_ModelPath(metadata, NATIVE_CHARACTER_MODEL_HI) == NULL) { return LNG_EXPANDED_IMPORT_MISSING_FILES; }
+	if (NativeCharacterLibrary_ModelPath(metadata, NATIVE_CHARACTER_MODEL_HI) == NULL) { return LNG_EXPANDED_IMPORT_MISSING_CHARACTER_MODEL; }
 	bool validName = NativeIni_ValidText(name, NATIVE_CHARACTER_TEXT_BYTES, false);
 	SDL_strlcpy(metadata->name, validName ? name : source.fileName, sizeof(metadata->name));
 	SDL_strlcpy(metadata->base, source.fileName, sizeof(metadata->base));
 	if (source.mask != NULL) { SDL_strlcpy(metadata->mask, source.mask, sizeof(metadata->mask)); }
 	if (source.engine != NULL) { SDL_strlcpy(metadata->engine, source.engine, sizeof(metadata->engine)); }
-	if (!CharacterImport_ContentIdentity(metadata, metadata->identity)) { return LNG_EXPANDED_IMPORT_INVALID_FILES; }
+	if (!CharacterImport_ContentIdentity(metadata, metadata->identity)) { return LNG_EXPANDED_IMPORT_INVALID_CHARACTER_FILES; }
 	char pixels[NATIVE_CHARACTER_PATH_BYTES], palette[NATIVE_CHARACTER_PATH_BYTES];
 	SDL_PathInfo info;
 	if (CharacterImport_Path(pixels, staged, "icon/pixels.bin") && CharacterImport_Path(palette, staged, "icon/palette.bin") &&
@@ -204,7 +204,7 @@ static enum ExpandedLngString CharacterFolder_AddPackage(struct NativeCharacterI
 	}
 	else if (!NativeCharacterLibrary_ReadMetadata(staged, &item->candidate.metadata))
 	{
-		error = LNG_EXPANDED_IMPORT_INVALID_METADATA_FILES;
+		error = LNG_EXPANDED_IMPORT_INVALID_CHARACTER_METADATA_FILES;
 	}
 	if (error == LNG_RESULT_OK) { error = CharacterFolder_ValidatePackage(&item->candidate.metadata); }
 	if (error != LNG_RESULT_OK) { return error; }

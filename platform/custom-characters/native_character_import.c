@@ -324,19 +324,21 @@ enum ExpandedLngString NativeCharacterImport_Preflight(struct NativeCharacterImp
 {
 	if (batch == NULL) { return LNG_RESULT_OK; }
 	char library[NATIVE_CHARACTER_PATH_BYTES];
-	if (!CharacterImport_Path(library, assets, "characters") || !SDL_CreateDirectory(library)) { return LNG_EXPANDED_IMPORT_CREATE_TEMP_FAILED; }
-	if (!CharacterImport_MarkInstalled(batch, library)) { return LNG_EXPANDED_CONTENT_CHARACTER_CONFLICT; }
+	if (!CharacterImport_Path(library, assets, "characters")) { return LNG_EXPANDED_IMPORT_PATH_TOO_LONG; }
+	if (!SDL_CreateDirectory(library)) { return LNG_EXPANDED_IMPORT_CREATE_LIBRARY_FAILED; }
+	if (!CharacterImport_MarkInstalled(batch, library)) { return LNG_EXPANDED_IMPORT_SCAN_FAILED; }
 	for (size_t i = 0; i < batch->count; i++)
 	{
 		struct CharacterImportItem *item = &batch->items[i];
 		if (!item->candidate.included) { continue; }
-		if (item->candidate.installed || CharacterImport_Repeated(batch, i)) { return LNG_EXPANDED_CONTENT_CHARACTER_CONFLICT; }
+		if (item->candidate.installed) { return LNG_EXPANDED_IMPORT_DUPLICATE; }
+		if (CharacterImport_Repeated(batch, i)) { return LNG_EXPANDED_IMPORT_DUPLICATE_SELECTION; }
 		const char *name = strrchr(item->candidate.metadata.directory, '/');
 		if (name == NULL || !NativeExternalFile_FreePath(item->target, sizeof(item->target), library, name + 1)) { return LNG_EXPANDED_IMPORT_PATH_TOO_LONG; }
 		for (int detail = 0; detail < NATIVE_CHARACTER_MODEL_DETAILS; detail++)
 		{
 			const char *model = NativeCharacterLibrary_ModelPath(&item->candidate.metadata, detail);
-			if (model != NULL && !CharacterImport_ValidModel(model)) { return LNG_EXPANDED_IMPORT_INVALID_FILES; }
+			if (model != NULL && !CharacterImport_ValidModel(model)) { return LNG_EXPANDED_IMPORT_INVALID_CHARACTER_FILES; }
 		}
 	}
 	return LNG_RESULT_OK;
@@ -350,8 +352,9 @@ enum ExpandedLngString NativeCharacterImport_Publish(struct NativeCharacterImpor
 		if (!item->candidate.included) { continue; }
 		if (SDL_GetAtomicInt(cancel)) { return LNG_EXPANDED_PATCH_CANCELLED; }
 		SDL_PathInfo info;
-		if (item->target[0] == '\0' || SDL_GetPathInfo(item->target, &info) ||
-		    !SDL_RenamePath(item->candidate.metadata.directory, item->target)) { return LNG_EXPANDED_IMPORT_INVALID_SOURCE; }
+		if (item->target[0] == '\0') { return LNG_EXPANDED_IMPORT_PUBLISH_FAILED; }
+		if (SDL_GetPathInfo(item->target, &info)) { return LNG_EXPANDED_IMPORT_DESTINATION_EXISTS; }
+		if (!SDL_RenamePath(item->candidate.metadata.directory, item->target)) { return LNG_EXPANDED_IMPORT_PUBLISH_FAILED; }
 		item->published = true;
 	}
 	return LNG_RESULT_OK;

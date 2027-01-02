@@ -41,9 +41,9 @@ struct ContentImportProgress
 
 static enum ExpandedLngString ContentImportProgress_StageMessage(int stage)
 {
-	static const enum ExpandedLngString stages[] = {LNG_EXPANDED_TRACKS_COPY_ROM, LNG_EXPANDED_TRACKS_APPLY_PATCH, LNG_EXPANDED_TRACKS_EXTRACT_ROM,
+	static const enum ExpandedLngString stages[] = {LNG_EXPANDED_PATCH_COPY_ROM, LNG_EXPANDED_PATCH_APPLY, LNG_EXPANDED_PATCH_EXTRACT_ROM,
 	                                     LNG_EXPANDED_TRACKS_FIND_CIRCUITS, LNG_EXPANDED_CONTENT_FIND_CHARACTERS,
-	                                     LNG_EXPANDED_CONTENT_INSTALLING, LNG_EXPANDED_TRACKS_REMOVE_TEMP};
+	                                     LNG_EXPANDED_CONTENT_INSTALLING, LNG_EXPANDED_PATCH_REMOVE_TEMP};
 	return stages[stage];
 }
 
@@ -318,7 +318,7 @@ static int SDLCALL ContentImport_DiscardWorker(void *userdata)
 		NativeCharacterImport_Destroy(job->characters);
 		job->characters = NULL;
 	}
-	job->result = job->succeeded ? LNG_EXPANDED_PATCH_CANCELLED : LNG_EXPANDED_TRACKS_DISCARD_FAILED;
+	job->result = job->succeeded ? LNG_EXPANDED_PATCH_CANCELLED : LNG_EXPANDED_CONTENT_DISCARD_FAILED;
 	SDL_SetAtomicInt(&job->done, 1);
 	return 0;
 }
@@ -346,7 +346,7 @@ int NativeContentImport_Poll(void)
 enum ExpandedLngString NativeContentImport_Message(void)
 {
 	if (SDL_GetAtomicInt(&s_contentImportJob.done)) { return s_contentImportJob.result; }
-	if (SDL_GetAtomicInt(&s_contentImportJob.cancel)) { return LNG_EXPANDED_TRACKS_CANCELLING; }
+	if (SDL_GetAtomicInt(&s_contentImportJob.cancel)) { return LNG_EXPANDED_CONTENT_CANCELLING; }
 	return ContentImportProgress_StageMessage(SDL_GetAtomicInt(&s_contentImportJob.progress.stage));
 }
 

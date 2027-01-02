@@ -75,7 +75,7 @@ static void CheckPreviews(const char *root, const char *library, const struct Na
 	               !NativeTrackPreview_IsCurrent(&shown),
 	               "a later load takes over the single texture");
 
-	CTR_TEST_CHECK(NativeTrackImport_Directory(library, root, "no-track") != LNG_RESULT_OK, "a preview alone is not a track");
+	CTR_TEST_CHECK(NativeTrackImport_Directory(library, root, "no-track") == LNG_EXPANDED_IMPORT_MISSING_TRACK_FILES, "a preview alone is not a track");
 	char directory[900], copies[900];
 	CTR_TEST_CHECK(NativeTrackLibrary_TrackPath(track, "", directory, sizeof(directory)), "the track directory is known");
 	snprintf(copies, sizeof(copies), "%s/copies", root);

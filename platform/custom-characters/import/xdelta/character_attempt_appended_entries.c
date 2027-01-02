@@ -81,7 +81,7 @@ static enum ExpandedLngString CharacterAppended_Scan(struct CharacterAppendedFil
 		model->detail = !racer ? -1 : podium != NULL ? NATIVE_CHARACTER_MODEL_PODIUM_WIN : CharacterAppended_HeaderDetail(header);
 		if (model->detail < 0 || !CharacterImport_ValidModel(model->path)) { continue; }
 		int isRetail = CharacterRetail_IsRetailModel(retail, model->path, cancel);
-		if (isRetail < 0) { return SDL_GetAtomicInt(cancel) ? LNG_EXPANDED_PATCH_CANCELLED : LNG_EXPANDED_IMPORT_INVALID_FILES; }
+		if (isRetail < 0) { return SDL_GetAtomicInt(cancel) ? LNG_EXPANDED_PATCH_CANCELLED : LNG_EXPANDED_IMPORT_INVALID_CHARACTER_FILES; }
 		if (isRetail == 0) { files->models[kept++] = *model; }
 	}
 	files->count = kept;
@@ -263,7 +263,7 @@ enum ExpandedLngString NativeCharacterImport_DiscoverAppendedEntries(struct Nati
 			size_t added = batch->count;
 			error = CharacterAppended_Directory(directory, sizeof(directory), key, folder, cancel) ?
 			        CharacterFolder_AddPackage(batch, work, folder, label, directory, CharacterAppended_GuessBase(batch, model->name, false), cancel) :
-			        LNG_EXPANDED_IMPORT_INVALID_FILES;
+			        LNG_EXPANDED_IMPORT_INVALID_CHARACTER_FILES;
 			if (batch->count > added)
 			{
 				batch->items[added].appended = true;
@@ -271,8 +271,8 @@ enum ExpandedLngString NativeCharacterImport_DiscoverAppendedEntries(struct Nati
 				batch->items[added].voiceSlot = voiceSlot;
 			}
 			/* A group that is not a loadable package is not a character. */
-			if (error == LNG_EXPANDED_IMPORT_MISSING_FILES || error == LNG_EXPANDED_IMPORT_INVALID_FILES ||
-			    error == LNG_EXPANDED_IMPORT_INVALID_METADATA_FILES) { error = LNG_RESULT_OK; }
+			if (error == LNG_EXPANDED_IMPORT_MISSING_CHARACTER_MODEL || error == LNG_EXPANDED_IMPORT_INVALID_CHARACTER_FILES ||
+			    error == LNG_EXPANDED_IMPORT_INVALID_CHARACTER_METADATA_FILES) { error = LNG_RESULT_OK; }
 		}
 		model->head = true;
 	}

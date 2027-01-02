@@ -22,9 +22,9 @@ static int NativeTextCatalog_ValidatePlaceholders(int key, const char *value)
 	const char *first = NULL, *second = NULL;
 	switch (key)
 	{
-	case LNG_EXPANDED_PATCH_READY_COUNT:
-	case LNG_EXPANDED_PATCH_IMPORTED_MUSIC_COUNT: first = "tracks"; break;
-	case LNG_EXPANDED_PATCH_IMPORTED_SKIPPED: first = "tracks"; second = "skipped_music"; break;
+	case LNG_EXPANDED_PATCH_TRACKS_READY_COUNT:
+	case LNG_EXPANDED_PATCH_TRACKS_IMPORTED_MUSIC_COUNT: first = "tracks"; break;
+	case LNG_EXPANDED_PATCH_TRACKS_IMPORTED_SKIPPED: first = "tracks"; second = "skipped_music"; break;
 	case LNG_EXPANDED_TRACKS_REFRESH_SUMMARY: first = "tracks"; second = "rejected"; break;
 	case LNG_EXPANDED_CONTROLS_PLAYER_TITLE: first = "player"; break;
 	default: return 1;

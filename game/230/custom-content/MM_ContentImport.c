@@ -84,7 +84,7 @@ void MM_ContentImport_Reset(void)
 static const char *MM_ContentImport_ResolveMessage(enum ExpandedLngString message)
 {
 	if (message == LNG_RESULT_OK) { return NULL; }
-	if (message == LNG_EXPANDED_PATCH_READY_COUNT || message == LNG_EXPANDED_PATCH_IMPORTED_MUSIC_COUNT ||
+	if (message == LNG_EXPANDED_PATCH_TRACKS_READY_COUNT || message == LNG_EXPANDED_PATCH_TRACKS_IMPORTED_MUSIC_COUNT ||
 	    message == LNG_RESULT_SKIPPED)
 	{
 		static char result[256];
@@ -92,7 +92,7 @@ static const char *MM_ContentImport_ResolveMessage(enum ExpandedLngString messag
 		snprintf(tracks, sizeof(tracks), "%d", NativeContentImport_ResultCount());
 		snprintf(skipped, sizeof(skipped), "%d", NativeContentImport_SkippedMusicCount());
 		const struct TextFormatValue values[] = {{"tracks", tracks}, {"skipped_music", skipped}};
-		int key = message == LNG_RESULT_SKIPPED ? LNG_EXPANDED_PATCH_IMPORTED_SKIPPED : message;
+		int key = message == LNG_RESULT_SKIPPED ? LNG_EXPANDED_PATCH_TRACKS_IMPORTED_SKIPPED : message;
 		if (!TextFormat_Apply(result, sizeof(result), LANG_GetString(key), values, len(values)))
 		{
 			return LANG_GetString(key);
@@ -123,7 +123,7 @@ static void MM_ContentImport_ReviewOpen(void)
 		s_contentImportMessage = tracks ? LNG_EXPANDED_TRACKS_REVIEW_FAILED : NativeContentImport_EmptyReviewError();
 		MM_ContentImport_ReviewClose();
 		s_contentImportState = NativeContentImport_ReviewDiscard() ? CONTENT_IMPORT_RESULT : CONTENT_IMPORT_DISCARD_FAILED;
-		if (s_contentImportState == CONTENT_IMPORT_DISCARD_FAILED) { s_contentImportMessage = LNG_EXPANDED_TRACKS_CLEANUP_FAILED; }
+		if (s_contentImportState == CONTENT_IMPORT_DISCARD_FAILED) { s_contentImportMessage = LNG_EXPANDED_CONTENT_CLEANUP_FAILED; }
 		return;
 	}
 	s_contentReviewAuthor[0] = '\0';
@@ -142,7 +142,7 @@ static void MM_ContentImport_Discard(void)
 		MM_ContentImport_ReviewClose();
 		s_contentImportState = CONTENT_IMPORT_DISCARDING;
 	}
-	else { s_contentImportMessage = LNG_EXPANDED_TRACKS_DISCARD_FAILED; }
+	else { s_contentImportMessage = LNG_EXPANDED_CONTENT_DISCARD_FAILED; }
 }
 
 // The reviewed folder cannot move while a capture is using it.
@@ -157,7 +157,7 @@ static void MM_ContentImport_Commit(void)
 	{
 		s_contentImportState = CONTENT_IMPORT_INSTALLING;
 	}
-	else { s_contentImportMessage = LNG_EXPANDED_TRACKS_START_FAILED; }
+	else { s_contentImportMessage = LNG_EXPANDED_CONTENT_START_FAILED; }
 }
 
 static bool ContentReview_HasInstallables(void)
@@ -306,7 +306,7 @@ static void ContentReview_DrawRow(const void *context, int row, int y, bool sele
 	(void)context;
 	(void)selected;
 	static const int labels[CONTENT_REVIEW_ROWS] = {LNG_EXPANDED_CONTENT_TRACKS, LNG_EXPANDED_CONTENT_CHARACTERS, LNG_EXPANDED_CONTENT_ADVENTURES,
-	                                                LNG_EXPANDED_TRACKS_AUTHOR, LNG_EXPANDED_TRACKS_CONFIRM_IMPORT, LNG_EXPANDED_TRACKS_CANCEL_IMPORT};
+	                                                LNG_EXPANDED_TRACKS_AUTHOR, LNG_EXPANDED_CONTENT_CONFIRM_IMPORT, LNG_EXPANDED_CONTENT_CANCEL_IMPORT};
 	const char *label = LANG_GetString(labels[row]);
 	if (row == CONTENT_REVIEW_AUTHOR)
 	{
@@ -337,7 +337,7 @@ bool MM_ContentImport_DrawReview(struct GameTracker *gGT, uint32_t *ot)
 	if (s_contentReviewEditing) { message = LANG_GetString(LNG_EXPANDED_TRACKS_EDIT_PROMPT); }
 	else if (message == NULL) { message = TrackImportPreviews_Progress(); }
 	if (message != NULL) { ContentMenu_DrawNotice(message, ot); }
-	FullScreenMenu_DrawScreen(LANG_GetString(LNG_EXPANDED_TRACKS_REVIEW_IMPORT), 0, &scroll, CONTENT_REVIEW_ROWS, s_contentReviewRow,
+	FullScreenMenu_DrawScreen(LANG_GetString(LNG_EXPANDED_CONTENT_REVIEW_IMPORT), 0, &scroll, CONTENT_REVIEW_ROWS, s_contentReviewRow,
 	                          ContentReview_DrawRow, NULL, gGT, ot);
 	return true;
 }
@@ -350,8 +350,8 @@ void MM_ContentImport_Open(enum ContentImportSource source)
 	s_contentImportSource = source;
 	s_contentImportAdventureText[0] = '\0';
 	s_contentImportState = opened ? CONTENT_IMPORT_CHOOSING : CONTENT_IMPORT_RESULT;
-	s_contentImportMessage = patch ? LNG_EXPANDED_TRACKS_PATCH_DIALOG_FAILED :
-	                         adventure ? LNG_EXPANDED_ADVENTURE_DIALOG_FAILED : LNG_EXPANDED_TRACKS_FOLDER_DIALOG_FAILED;
+	s_contentImportMessage = patch ? LNG_EXPANDED_CONTENT_PATCH_DIALOG_FAILED :
+	                         adventure ? LNG_EXPANDED_ADVENTURE_DIALOG_FAILED : LNG_EXPANDED_CONTENT_FOLDER_DIALOG_FAILED;
 }
 
 static void MM_ContentImport_PrepareFolder(const char *path)
@@ -372,7 +372,7 @@ static void MM_ContentImport_StartPatch(const char *path)
 	else
 	{
 		s_contentImportState = CONTENT_IMPORT_RESULT;
-		s_contentImportMessage = LNG_EXPANDED_TRACKS_START_PATCH_FAILED;
+		s_contentImportMessage = LNG_EXPANDED_CONTENT_START_PATCH_FAILED;
 	}
 }
 
@@ -455,7 +455,7 @@ int MM_ContentImport_Update(u32 buttons)
 		else if (result == NATIVE_FOLDER_DIALOG_ERROR)
 		{
 			s_contentImportState = CONTENT_IMPORT_RESULT;
-			s_contentImportMessage = s_contentImportSource == CONTENT_IMPORT_ADVENTURE_FILE ? LNG_EXPANDED_ADVENTURE_DIALOG_FAILED : LNG_EXPANDED_TRACKS_DIALOG_FAILED;
+			s_contentImportMessage = s_contentImportSource == CONTENT_IMPORT_ADVENTURE_FILE ? LNG_EXPANDED_ADVENTURE_DIALOG_FAILED : LNG_EXPANDED_CONTENT_DIALOG_FAILED;
 		}
 	}
 	else if (s_contentImportState == CONTENT_IMPORT_PATCHING)
@@ -546,7 +546,7 @@ int MM_ContentImport_Update(u32 buttons)
 		int result = NativeContentImport_Poll();
 		if (result < 0 && NativeContentImport_ReviewDirectory() != NULL)
 		{
-			s_contentImportMessage = LNG_EXPANDED_TRACKS_CLEANUP_FAILED;
+			s_contentImportMessage = LNG_EXPANDED_CONTENT_CLEANUP_FAILED;
 			s_contentImportState = CONTENT_IMPORT_DISCARD_FAILED;
 		}
 		else if (result != 0)
@@ -587,9 +587,9 @@ const char *MM_ContentImport_Message(void)
 		return text;
 	}
 	static const int choose[] = {
-		[CONTENT_IMPORT_TRACK_FOLDER] = LNG_EXPANDED_TRACKS_CHOOSE_FOLDER,
+		[CONTENT_IMPORT_TRACK_FOLDER] = LNG_EXPANDED_CONTENT_CHOOSE_TRACK_FOLDER,
 		[CONTENT_IMPORT_CHARACTER_FOLDER] = LNG_EXPANDED_CONTENT_CHOOSE_CHARACTER_FOLDER,
-		[CONTENT_IMPORT_PATCH] = LNG_EXPANDED_TRACKS_CHOOSE_PATCH,
+		[CONTENT_IMPORT_PATCH] = LNG_EXPANDED_CONTENT_CHOOSE_PATCH,
 		[CONTENT_IMPORT_ADVENTURE_FILE] = LNG_EXPANDED_ADVENTURE_CHOOSE_FILE,
 	};
 	return s_contentImportState == CONTENT_IMPORT_CHOOSING ? LANG_GetString(choose[s_contentImportSource]) :

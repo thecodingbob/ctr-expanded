@@ -19,10 +19,10 @@ const char *LANG_GetString(s32 key)
 {
 	if (key == LNG_EXPANDED_ADVENTURE_TRACK_MISSING) { return "MISSING {track}"; }
 	if (key == LNG_EXPANDED_TRACKS_CUSTOM) { return "Custom"; }
-	if (key == LNG_EXPANDED_TRACKS_CLEANUP_FAILED) { return "CLEANUP FAILED"; }
-	if (key == LNG_EXPANDED_TRACKS_APPLY_PATCH) { return "LOCALIZED PATCH STAGE"; }
+	if (key == LNG_EXPANDED_CONTENT_CLEANUP_FAILED) { return "CLEANUP FAILED"; }
+	if (key == LNG_EXPANDED_PATCH_APPLY) { return "LOCALIZED PATCH STAGE"; }
 	if (key == LNG_EXPANDED_IMPORT_INVALID_SOURCE) { return "LOCALIZED SOURCE ERROR"; }
-	if (key == LNG_EXPANDED_PATCH_IMPORTED_SKIPPED) { return "{skipped_music} SKIPPED; {tracks} IMPORTED"; }
+	if (key == LNG_EXPANDED_PATCH_TRACKS_IMPORTED_SKIPPED) { return "{skipped_music} SKIPPED; {tracks} IMPORTED"; }
 	return "Retail";
 }
 void RECTMENU_DrawFullRect(struct RectMenu *menu, RECT *rect) { (void)menu; (void)rect; }
@@ -301,7 +301,7 @@ static enum ExpandedLngString s_patchMessage = LNG_EXPANDED_IMPORT_INVALID_SOURC
 enum ExpandedLngString NativeContentImport_Message(void) { return s_patchMessage; }
 static size_t s_logLines;
 size_t NativeContentImport_LogCount(void) { return s_logLines; }
-enum ExpandedLngString NativeContentImport_LogMessage(size_t index) { (void)index; return LNG_EXPANDED_TRACKS_APPLY_PATCH; }
+enum ExpandedLngString NativeContentImport_LogMessage(size_t index) { (void)index; return LNG_EXPANDED_PATCH_APPLY; }
 int NativeContentImport_LogValue(size_t index) { return (int)index; }
 int NativeContentImport_ResultCount(void) { return 3; }
 int NativeContentImport_SkippedMusicCount(void) { return 2; }
@@ -768,7 +768,7 @@ int main(void)
 	data.metaDataLEV[BLIZZARD_BLUFF].name_LNG = 1;
 	MM_ContentImport_Reset();
 	s_contentImportState = CONTENT_IMPORT_PATCHING;
-	s_patchMessage = LNG_EXPANDED_TRACKS_APPLY_PATCH;
+	s_patchMessage = LNG_EXPANDED_PATCH_APPLY;
 	CTR_TEST_CHECK(strcmp(MM_ContentImport_Message(), "LOCALIZED PATCH STAGE") == 0, "a running stage resolves its localization key");
 	s_patchMessage = LNG_EXPANDED_IMPORT_INVALID_SOURCE;
 	CTR_TEST_CHECK(strcmp(MM_ContentImport_Message(), "LOCALIZED SOURCE ERROR") == 0, "a finished job shows its result before the next poll");
@@ -917,7 +917,7 @@ int main(void)
 	CTR_TEST_CHECK(s_contentImportState == CONTENT_IMPORT_DISCARDING, "review cleanup remains responsive while pending");
 	s_patchResult = -1;
 	MM_ContentImport_Update(0);
-	CTR_TEST_CHECK(s_contentImportState == CONTENT_IMPORT_DISCARD_FAILED && s_contentImportMessage == LNG_EXPANDED_TRACKS_CLEANUP_FAILED,
+	CTR_TEST_CHECK(s_contentImportState == CONTENT_IMPORT_DISCARD_FAILED && s_contentImportMessage == LNG_EXPANDED_CONTENT_CLEANUP_FAILED,
 	               "failed cleanup offers a retry even if staged files were partially removed");
 	MM_ContentImport_Update(BTN_CROSS);
 	CTR_TEST_CHECK(s_contentImportState == CONTENT_IMPORT_DISCARDING && s_discards == 2, "cleanup can be retried after a failure");
@@ -925,18 +925,19 @@ int main(void)
 	MM_ContentImport_Update(0);
 	CTR_TEST_CHECK(s_contentImportState == CONTENT_IMPORT_RESULT, "completed cleanup displays its result");
 	MM_ContentImport_Update(BTN_CROSS);
-	s_prepareError = LNG_EXPANDED_IMPORT_INVALID_FILES;
+	s_prepareError = LNG_EXPANDED_IMPORT_MISSING_TRACK_FILES;
 	MM_ContentImport_Open(CONTENT_IMPORT_TRACK_FOLDER);
 	s_dialogResult = NATIVE_FOLDER_DIALOG_SELECTED;
 	MM_ContentImport_Update(0);
 	CTR_TEST_CHECK(s_contentImportState == CONTENT_IMPORT_RESULT && s_contentImportMessage == s_prepareError &&
 	               s_commits == 0 && s_refresh == 0, "an invalid folder reports its error without publishing");
 	MM_ContentImport_Update(BTN_CROSS);
+	s_prepareError = LNG_EXPANDED_IMPORT_MISSING_CHARACTER_MODEL;
 	MM_ContentImport_Open(CONTENT_IMPORT_CHARACTER_FOLDER);
 	s_dialogResult = NATIVE_FOLDER_DIALOG_SELECTED;
 	MM_ContentImport_Update(0);
-	CTR_TEST_CHECK(s_preparedCharacters == 1 && s_prepared == 2 && s_contentImportState == CONTENT_IMPORT_RESULT,
-	               "a character folder is prepared by the character importer, not the track importer");
+	CTR_TEST_CHECK(s_preparedCharacters == 1 && s_prepared == 2 && s_contentImportState == CONTENT_IMPORT_RESULT &&
+	               s_contentImportMessage == s_prepareError, "a character folder reports the character importer's error");
 	MM_ContentImport_Update(BTN_CROSS);
 	s_prepareError = LNG_RESULT_OK;
 	s_musicAvailable = 1;

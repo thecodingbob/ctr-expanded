@@ -18,7 +18,7 @@ static enum ExpandedLngString XdeltaJob_Install(struct ContentImportJob *job, co
 		}
 		NativeTrackRegistry_Destroy(tracks);
 	}
-	if (selectedTracks == 0 && selectedCharacters == 0) { return LNG_EXPANDED_PATCH_NONE_SELECTED; }
+	if (selectedTracks == 0 && selectedCharacters == 0) { return LNG_EXPANDED_CONTENT_SELECT_ONE; }
 	enum ExpandedLngString error = selectedCharacters != 0 ? NativeCharacterImport_Preflight(job->characters, job->assets) : LNG_RESULT_OK;
 	if (error == LNG_RESULT_OK && selectedCharacters != 0) { error = NativeCharacterImport_Publish(job->characters, &job->cancel); }
 	if (error == LNG_RESULT_OK && selectedTracks != 0) { error = TrackInstall_Prepared(&job->tracks, &job->cancel, prepared, library); }
@@ -141,14 +141,14 @@ static int SDLCALL XdeltaJob_Worker(void *userdata)
 	if (error != LNG_RESULT_OK) { job->result = error; }
 	else if (job->reviewReady)
 	{
-		job->result = job->characterCount != 0 || count == 0 ? LNG_EXPANDED_CONTENT_READY : LNG_EXPANDED_PATCH_READY_COUNT;
+		job->result = job->characterCount != 0 || count == 0 ? LNG_EXPANDED_CONTENT_READY : LNG_EXPANDED_PATCH_TRACKS_READY_COUNT;
 	}
 	else if (job->characterCount != 0) { job->result = LNG_EXPANDED_CONTENT_IMPORTED; }
 	else if (job->musicSkipped != 0)
 	{
 		job->result = LNG_RESULT_SKIPPED;
 	}
-	else { job->result = LNG_EXPANDED_PATCH_IMPORTED_MUSIC_COUNT; }
+	else { job->result = LNG_EXPANDED_PATCH_TRACKS_IMPORTED_MUSIC_COUNT; }
 	ContentImportProgress_Add(&job->progress, job->succeeded ? LNG_EXPANDED_CONTENT_LOG_DONE : LNG_EXPANDED_CONTENT_LOG_FAILED, 0);
 	SDL_SetAtomicInt(&job->done, 1);
 	return 0;

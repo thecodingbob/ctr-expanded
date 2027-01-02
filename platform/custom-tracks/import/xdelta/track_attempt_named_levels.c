@@ -52,7 +52,7 @@ static enum ExpandedLngString TrackAttempt_NamedLevels(const char *patchName, SD
 		if (error != LNG_RESULT_OK)
 		{
 			bool tolerated = loaderTables || TrackSlots_ArenaPair(i);
-			if (tolerated && (error == LNG_EXPANDED_IMPORT_INVALID_FILES || error == LNG_EXPANDED_IMPORT_INVALID_METADATA_FILES)) { continue; }
+			if (tolerated && (error == LNG_EXPANDED_IMPORT_INVALID_TRACK_FILES || error == LNG_EXPANDED_IMPORT_INVALID_TRACK_METADATA_FILES)) { continue; }
 			return error;
 		}
 		TrackOrigins_Add(origins, name, TrackSlots_VrmOfPair(i));

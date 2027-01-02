@@ -54,7 +54,7 @@ static enum ExpandedLngString TrackAttempt_LoaderTables(const char *patchName, S
 	struct TrackLoaderPair pair;
 	if (!ContentImport_Path(prepared, work, "prepared") || !SDL_CreateDirectory(prepared) || !TrackLoaderPair_Open(&pair, work))
 	{
-		return LNG_EXPANDED_PATCH_PREPARE_EXTRA_FAILED;
+		return LNG_EXPANDED_PATCH_PREPARE_EXTRA_TRACK_FILES_FAILED;
 	}
 	for (int i = 0; i < 27; i++)
 	{
@@ -74,7 +74,7 @@ static enum ExpandedLngString TrackAttempt_LoaderTables(const char *patchName, S
 		struct TrackPairCheck check = {.lev = pair.newLev, .vrm = pair.newVrm};
 		if (!SDL_EnumerateDirectory(prepared, TrackLoaderTables_CheckPreparedPair, &check) || check.failed)
 		{
-			return LNG_EXPANDED_PATCH_COMPARE_EXTRA_FAILED;
+			return LNG_EXPANDED_PATCH_COMPARE_EXTRA_TRACK_FILES_FAILED;
 		}
 		if (check.duplicate)
 		{
@@ -94,7 +94,7 @@ static enum ExpandedLngString TrackAttempt_LoaderTables(const char *patchName, S
 		enum ExpandedLngString error = NativeTrackImport_Directory(prepared, pair.newDir, name);
 		if (error != LNG_RESULT_OK)
 		{
-			if (error == LNG_EXPANDED_IMPORT_INVALID_FILES || error == LNG_EXPANDED_IMPORT_INVALID_METADATA_FILES) { continue; }
+			if (error == LNG_EXPANDED_IMPORT_INVALID_TRACK_FILES || error == LNG_EXPANDED_IMPORT_INVALID_TRACK_METADATA_FILES) { continue; }
 			return error;
 		}
 		(*count)++;
