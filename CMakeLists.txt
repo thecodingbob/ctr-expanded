@@ -117,10 +117,14 @@ add_library(ctr_native_io STATIC platform/native_ini.c platform/native_external_
     platform/music/seq/sony_seq.c platform/music/sca/sca_writer.c
     platform/music/native_music_catalog.c platform/music/music_lookup.c platform/music/music_names.c
     platform/music/music_playback.c platform/music/music_stream.c
-    platform/music/music_files.c platform/music/music_import.c)
+    platform/music/music_files.c platform/music/music_import.c
+    platform/livesplit/native_livesplit_client.c)
 set_target_properties(ctr_native_io PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 target_include_directories(ctr_native_io PUBLIC "${CMAKE_SOURCE_DIR}/include")
 target_link_libraries(ctr_native_io PUBLIC SDL3::SDL3 PRIVATE ctr_music_codecs tomlc17)
+if(WIN32)
+    target_link_libraries(ctr_native_io PRIVATE ws2_32)
+endif()
 ctr_native_apply_common_options(ctr_native_io)
 if(CRASH_TEAM_RACING_EXPANDED_MSVC_FRONTEND)
     target_compile_definitions(ctr_native_io PRIVATE _CRT_SECURE_NO_WARNINGS)

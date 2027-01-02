@@ -4,6 +4,7 @@
 
 #if defined(CTR_INTERNAL)
 #include <game/adventure-rules/AdventureSlots.h>
+#include <platform/livesplit/native_livesplit.h>
 #include "platform/native_checkpoint.h"
 #include "platform/native_checkpoint_file.h"
 #include "platform/native_log.h"
@@ -142,6 +143,7 @@ internal s32 NativeSaveState_LoadQuick(void)
 		return 0;
 	}
 
+	NativeLiveSplit_NoteStateLoad();
 	Platform_Log("[CTR State] loaded quick state checksum=0x%08x: %s\n", info.checksum, NATIVE_SAVESTATE_QUICK_PATH);
 	return 1;
 }

@@ -552,6 +552,13 @@ const ConfigEntry g_configEntries[] = {
         .valuePtr = &g_config.unlockAllPortals
     },
     {
+        .section = CONFIG_SECTION_ADVENTURE,
+        .key = "live_split",
+        .lngKey = LNG_EXPANDED_CONFIG_LIVE_SPLIT,
+        .type = CFG_BOOL,
+        .valuePtr = &g_config.liveSplit
+    },
+    {
         .section = CONFIG_SECTION_UNLOCKS,
         .key = "all_characters",
         .availableDuringPause = true,
