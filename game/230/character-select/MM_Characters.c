@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/SplitScreen.h>
 #include <character_defaults.h>
 #include <custom-characters/character_model_menu.h>
 #include <game/custom-characters/character_adventure.h>
@@ -984,16 +985,11 @@ static bool MM_Characters_FinishPick(void)
 
 void MM_Characters_HideDrivers(void)
 {
-	s16 playerIndex;
-
-	for (playerIndex = 0; playerIndex < MM_CHARACTER_SELECT_MAX_PLAYERS; playerIndex++)
+	SplitScreen_InitViews(GAME_TRACKER, 1);
+	for (int playerIndex = 0; playerIndex < MM_CHARACTER_SELECT_MAX_PLAYERS; playerIndex++)
 	{
-		PushBuffer_Init(&GAME_TRACKER->pushBuffer[playerIndex], 0, 1);
-
 		GAME_TRACKER->drivers[playerIndex]->instSelf->flags |= HIDE_MODEL;
 	}
-
-	return;
 }
 
 // Spinning model in a framed window, presented like a 1P selection window. The

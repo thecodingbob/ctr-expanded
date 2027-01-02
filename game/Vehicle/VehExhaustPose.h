@@ -97,11 +97,14 @@ static inline Vec3 VehExhaust_Velocity(const struct VehExhaustLayout *layout, in
 	return (Vec3){FP_MULT(r[0][2], back), FP_MULT(r[1][2], back), FP_MULT(r[2][2], back)};
 }
 
-static inline void VehExhaust_ApplyLift(struct ParticleAxis *vertical, bool preview)
+static inline void VehExhaust_ApplyVerticalMotion(struct ParticleAxis *vertical, bool custom, bool preview)
 {
-	// The retail emitter brakes its upward launch. Use the same magnitude
-	// for buoyancy, with +Y up in races and -Y up in the menu viewport.
-	if (!preview) { vertical->accel = -vertical->accel; }
+	// The preview camera looks down +Z with screen Y pointing down.
+	// Mirror gravity as well as the kart's launch vector.
+	if (preview) { vertical->accel = -vertical->accel; }
+	if (!custom) { return; }
+	// Authored jets rise instead of braking the retail upward launch.
+	vertical->accel = -vertical->accel;
 	// The first update places the particle at the outlet. Leave its velocity
 	// along the jet at that point so only subsequent motion curves upward.
 	vertical->velocity -= vertical->accel;

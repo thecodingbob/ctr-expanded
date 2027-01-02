@@ -113,10 +113,30 @@ static void TestOutletViews(void)
 
 static void TestSmokeLift(void)
 {
+	for (int custom = 0; custom <= 1; custom++)
+	{
+		struct ParticleAxis race = {.startVal = -0x400, .velocity = 0x400, .accel = -FP8_ONE};
+		struct ParticleAxis menu = {.startVal = 0x400, .velocity = -0x400, .accel = -FP8_ONE};
+		VehExhaust_ApplyVerticalMotion(&race, custom, false);
+		VehExhaust_ApplyVerticalMotion(&menu, custom, true);
+		for (int tick = 0; tick < 5; tick++)
+		{
+			race.startVal += race.velocity;
+			menu.startVal += menu.velocity;
+			race.velocity += race.accel;
+			menu.velocity += menu.accel;
+			CTR_TEST_CHECK(race.startVal == -menu.startVal && race.velocity == -menu.velocity,
+			               "menu smoke matches the race trajectory throughout its lifetime");
+		}
+		if (!custom)
+		{
+			CTR_TEST_CHECK(race.startVal == 6 * FP8_ONE && race.accel == -FP8_ONE, "retail race trajectory stays unchanged");
+		}
+	}
 	for (int preview = 0; preview <= 1; preview++)
 	{
 		struct ParticleAxis y = {.startVal = 1000 - 20, .velocity = 20, .accel = -FP8_ONE};
-		VehExhaust_ApplyLift(&y, preview);
+		VehExhaust_ApplyVerticalMotion(&y, true, preview);
 		y.startVal += y.velocity;
 		y.velocity += y.accel;
 		CTR_TEST_CHECK(y.startVal == 1000 && y.velocity == 20, "lift preserves the origin and launch direction");

@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/SplitScreen.h>
 #include <game/Vehicle/VehExhaustPose.h>
 #include "MainRaceSystems.h"
 #include "../Autosave.h"
@@ -484,10 +485,7 @@ void MainInit_FinalizeInit(struct GameTracker *gGT)
 	}
 
 	// Initialize four PushBuffer, 4 main screens
-	PushBuffer_Init(&gGT->pushBuffer[0], 0, numPlyr);
-	PushBuffer_Init(&gGT->pushBuffer[1], 1, numPlyr);
-	PushBuffer_Init(&gGT->pushBuffer[2], 2, numPlyr);
-	PushBuffer_Init(&gGT->pushBuffer[3], 3, numPlyr);
+	SplitScreen_InitViews(gGT, numPlyr);
 
 	struct PushBuffer *pb;
 

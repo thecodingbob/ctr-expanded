@@ -149,9 +149,9 @@ static struct Particle *VehEmitter_Exhaust(struct Driver *d, VECTOR *exhaustPos,
 	p->axis[1].velocity = (s16)exhaustVel->vy;
 	p->axis[2].startVal += exhaustPos->vz - exhaustVel->vz;
 	p->axis[2].velocity = (s16)exhaustVel->vz;
-	if (custom && exhaustType != VEH_EMITTER_EXHAUST_ICON_WATER)
+	if (exhaustType != VEH_EMITTER_EXHAUST_ICON_WATER)
 	{
-		VehExhaust_ApplyLift(&p->axis[PARTICLE_AXIS_POS_Y], preview);
+		VehExhaust_ApplyVerticalMotion(&p->axis[PARTICLE_AXIS_POS_Y], custom, preview);
 	}
 
 	p->otIndexOffset = d->instSelf->depthBiasNormal;
@@ -642,19 +642,25 @@ static void VehEmitter_EmitExhausts(struct Driver *driver, const struct VehExhau
 		VECTOR pos = ModelAttachment_Offset(&kart->matrix, kart->scale, anchor, FRACTIONAL_BITS_8);
 		VECTOR vel = ModelAttachment_Rotate(&kart->matrix, VehExhaust_Velocity(layout, i, retailUp, back));
 		struct Particle *particle = VehEmitter_Exhaust(driver, &pos, &vel, cameraID, layout != NULL);
-		if (particle && cameraID < 0)
+		if (particle)
 		{
 			Particle_AttachOrigin(particle, anchor);
 		}
 	}
 	// Custom outlet counts must not advance the shared particle stream.
-	if (layout || cameraID >= 0) { GAME_TRACKER->deadcoed_struct = saved; }
+	if (layout && cameraID < 0) { GAME_TRACKER->deadcoed_struct = saved; }
 }
 
 void VehEmitter_PreviewExhaust(struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID, int outlet)
 {
+	// Advance sprite variation between puffs without consuming gameplay randomness.
+	static struct RngDeadCoedState previewRandom;
+	const struct RngDeadCoedState saved = GAME_TRACKER->deadcoed_struct;
+	GAME_TRACKER->deadcoed_struct = previewRandom;
 	struct Particle *previous = GAME_TRACKER->particleList_ordinary;
 	VehEmitter_EmitExhausts(driver, layout, cameraID, outlet);
+	previewRandom = GAME_TRACKER->deadcoed_struct;
+	GAME_TRACKER->deadcoed_struct = saved;
 	Particle_UpdateNew(previous);
 }
 
