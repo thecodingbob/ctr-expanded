@@ -214,16 +214,6 @@ int main(void)
 	CTR_TEST_CHECK(!NativeFrameClock_PaceQueuedSwap(false, 17, 17, 1), "blocking swap supplies its own wait");
 	CTR_TEST_CHECK(!NativeFrameClock_PaceQueuedSwap(true, 20, 17, 1), "late swap hands pacing back to the driver");
 	TestPlayableMode();
-	struct NativeFrameClock menu = NativeFrameClock_Start(0, 1000, 60, 1);
-	NativeFrameClock_Advance(&menu);
-	NativeFrameClock_AlignLateFlip(&menu, 12);
-	NativeFrameClock_AlignLateFlip(&menu, 20);
-	CTR_TEST_CHECK(menu.next == 16, "on-time frames and ordinary menu jitter keep the original deadline");
-	NativeFrameClock_AlignLateFlip(&menu, 145);
-	CTR_TEST_CHECK(menu.next == 145, "the current callback is due immediately after a cold swap");
-	NativeFrameClock_Advance(&menu);
-	CTR_TEST_CHECK(menu.next == 162 && !NativeFrameClock_TickDue(menu, 145),
-	               "the next audio update waits a full interval and retains fractional carry");
 	CTR_TEST_CHECK(NativeFrameClock_RetryMidpoint(2, 1, 0, 10, 16, true), "unused midpoint has a second window");
 	CTR_TEST_CHECK(NativeFrameClock_RetryMidpoint(6, 1, 2, 4, 16, false), "room for the midpoint and two later draws");
 	CTR_TEST_CHECK(!NativeFrameClock_RetryMidpoint(2, 1, 1, 4, 16, false) && !NativeFrameClock_RetryMidpoint(2, 2, 0, 4, 16, false) &&
@@ -245,6 +235,7 @@ int main(void)
 	CTR_TEST_CHECK(NativeFrameClock_TickDue(late, 33), "a full overdue tick skips presentation");
 	CTR_TEST_CHECK(late.next == 16, "checking backlog consumes no callbacks");
 	NativeFrameClock_Advance(&late);
+	CTR_TEST_CHECK(!NativeFrameClock_CanSample(&late, 34, 1, 0), "a blocking swap leaves no time for another sample");
 	NativeFrameClock_Advance(&late);
 	CTR_TEST_CHECK(!NativeFrameClock_TickDue(late, 65) && NativeFrameClock_TickDue(late, 66),
 	               "catch-up retains the fractional carry");

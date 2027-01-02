@@ -982,12 +982,6 @@ static int Native_VSync(int mode, struct GameTracker *game, int remaining, Platf
 		Native_TryPresent(game, remaining, draw);
 	}
 
-	// Check after drawing too: the first window swaps can block inside the driver.
-	if (pacedFlip && (game->gameMode1 & MAIN_MENU))
-	{
-		NativeFrameClock_AlignLateFlip(&s_vblankClock, SDL_GetPerformanceCounter());
-	}
-
 	for (s32 i = 0; i < requestedVBlanks; i++)
 	{
 		Native_WaitAndEmitVBlank();
