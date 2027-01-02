@@ -161,14 +161,18 @@ int MM_CharacterModels_Update(struct CharacterModelMenu *menu, const struct Nati
 	menu->rotation += CharacterModels_RotationStep(pad, menu->adjustment.active);
 	if (menu->adjustment.active)
 	{
-		CharacterExhaust_Adjust(menu, pad, buttons);
+		CharacterExhaust_Adjust(menu, entry, save, buttons);
 		return 1;
 	}
 	if (FullScreenMenu_Back(buttons)) { MM_CharacterModels_Close(menu); return 0; }
 	struct FullScreenMenu_Scroll scroll = CharacterModels_Scroll(menu);
 	FullScreenMenu_NavTapped(buttons, &scroll, &menu->row, CharacterModels_Rows(menu));
 	menu->firstRow = scroll.offset;
-	if (menu->page == CHARACTER_MODEL_MENU_EXHAUSTS) { return CharacterExhaust_Update(menu, entry, buttons, save); }
+	if (menu->page == CHARACTER_MODEL_MENU_EXHAUSTS)
+	{
+		CharacterExhaust_Update(menu, entry, buttons, save);
+		return 1;
+	}
 	int direction = FullScreenMenu_ChoiceDirection(buttons);
 	if (direction != 0)
 	{

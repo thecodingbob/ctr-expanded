@@ -456,9 +456,9 @@ The menu's vertical axis points down, while the race's points up. Standard
 outlets keep their original launch velocity and acceleration.
 The preview uses the single-player exhaust emitter,
 restricted to the preview camera. Closing the preview releases its smoke
-and restores the previous particle rendering flag. Reset clears the
-override in the draft. Confirm publishes through the screen's save callback,
-while a failed write leaves the draft open for another attempt.
+and restores the previous particle rendering flag. Count changes and reset
+save immediately. Position and rotation save on field confirmation.
+A failed field save keeps the adjustment open for retry or cancellation.
 
 The Models page moves its frame up with `FullScreenMenu_SetCenterY` and shows
 the highlighted detail through `MM_Characters_DrawPreview`, which presents a model

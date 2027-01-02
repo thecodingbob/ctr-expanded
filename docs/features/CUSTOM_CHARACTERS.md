@@ -203,12 +203,11 @@ numbers show the current values. Accept or cancel to see all outlets again.
 - **Rotation** aims the jet. Move the stick left or right to adjust the
   horizontal angle (H) and up or down for the vertical angle (V).
 
-L1/R1 turn the kart even during adjustment. Press Cross again to keep
-the change in the draft or Triangle to undo the current adjustment.
-Outside adjustment mode, the right stick turns the kart. **Confirm** saves
-the whole draft and Back discards it. **Restore defaults** previews the
-standard pair until you confirm. During import, confirming updates only
-the staged package.
+L1/R1 turn the kart even during adjustment. Press Cross again to save
+the field or Triangle to cancel the current adjustment. Count changes
+and **Restore defaults** save immediately. Outside adjustment mode, the
+right stick turns the kart and Back leaves the editor. During import,
+these changes affect only the staged package.
 
 On the default keyboard layout, use C to enter or accept, Z to cancel,
 the arrow keys to move or aim, left/right Ctrl for Z and left/right

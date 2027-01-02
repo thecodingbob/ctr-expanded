@@ -12,7 +12,6 @@ enum CharacterExhaustRow
 	EXHAUST_POSITION,
 	EXHAUST_ROTATION,
 	EXHAUST_RESET,
-	EXHAUST_APPLY,
 	EXHAUST_ROWS,
 };
 
@@ -77,22 +76,46 @@ static bool CharacterExhaust_Move(int16_t *value, int *remainder, int delta, int
 	return true;
 }
 
-static void CharacterExhaust_Adjust(struct CharacterModelMenu *menu, const struct GamepadBuffer *pad, u32 buttons)
+static bool CharacterExhaust_Save(struct CharacterModelMenu *menu, const struct NativeCharacterMetadata *entry,
+                                  const struct CharacterModelMenuSave *save, const struct VehExhaustProfile *profile)
+{
+	struct NativeCharacterMetadata edited = *entry;
+	edited.exhausts = *profile;
+	if (!save->exhausts(&edited))
+	{
+		menu->message = LANG_GetString(LNG_EXPANDED_CHARACTERS_SAVE_FAILED);
+		OtherFX_Play(2, 1);
+		return false;
+	}
+	menu->message = NULL;
+	return true;
+}
+
+static void CharacterExhaust_Adjust(struct CharacterModelMenu *menu, const struct NativeCharacterMetadata *entry,
+                                    const struct CharacterModelMenuSave *save, u32 buttons)
 {
 	struct VehExhaustOutlet *outlet = &menu->exhausts.outlets[menu->outlet];
 	if (FullScreenMenu_Back(buttons))
 	{
 		*outlet = menu->adjustment.original;
 		menu->exhausts.configured = menu->adjustment.wasConfigured;
+		menu->message = NULL;
 		VehExhaust_Prepare(&menu->layout, &menu->exhausts);
 		menu->adjustment.active = false;
 		return;
 	}
 	if (FullScreenMenu_Confirm(buttons))
 	{
+		if (memcmp(outlet, &menu->adjustment.original, sizeof(*outlet)) == 0)
+		{
+			menu->exhausts.configured = menu->adjustment.wasConfigured;
+			menu->message = NULL;
+		}
+		else if (!CharacterExhaust_Save(menu, entry, save, &menu->exhausts)) { return; }
 		menu->adjustment.active = false;
 		return;
 	}
+	const struct GamepadBuffer *pad = &GAMEPADS->gamepad[0];
 	const u32 held = buttons | pad->buttonsHeldCurrFrame;
 	// Viewed from behind, local +X points left and +Z points toward the nose.
 	int dx = -CharacterExhaust_Axis(pad->stickRX, held, BTN_LEFT, BTN_RIGHT);
@@ -112,12 +135,13 @@ static void CharacterExhaust_Adjust(struct CharacterModelMenu *menu, const struc
 	}
 	if (changed)
 	{
+		menu->message = NULL;
 		menu->exhausts.configured = true;
 		VehExhaust_Prepare(&menu->layout, &menu->exhausts);
 	}
 }
 
-static int CharacterExhaust_Update(struct CharacterModelMenu *menu, const struct NativeCharacterMetadata *entry,
+static void CharacterExhaust_Update(struct CharacterModelMenu *menu, const struct NativeCharacterMetadata *entry,
                                    u32 buttons, const struct CharacterModelMenuSave *save)
 {
 	int field = CharacterExhaust_Field(menu, menu->row);
@@ -127,10 +151,12 @@ static int CharacterExhaust_Update(struct CharacterModelMenu *menu, const struct
 		int count = menu->exhausts.count;
 		if (FullScreenMenu_OptionAdjust(&count, buttons, held, 0, VEH_EXHAUST_MAX, 1))
 		{
-			menu->exhausts.count = (uint8_t)count;
+			struct VehExhaustProfile updated = menu->exhausts;
+			updated.count = (uint8_t)count;
+			updated.configured = true;
+			if (!CharacterExhaust_Save(menu, entry, save, &updated)) { return; }
+			menu->exhausts = updated;
 			if (menu->outlet >= count) { menu->outlet = count ? count - 1 : 0; }
-			menu->exhausts.configured = true;
-			menu->message = NULL;
 			VehExhaust_Prepare(&menu->layout, &menu->exhausts);
 		}
 	}
@@ -148,24 +174,11 @@ static int CharacterExhaust_Update(struct CharacterModelMenu *menu, const struct
 			menu->adjustment.original = menu->exhausts.outlets[menu->outlet];
 			menu->adjustment.wasConfigured = menu->exhausts.configured;
 			memset(menu->adjustment.remainder, 0, sizeof(menu->adjustment.remainder));
-			return 1;
+			return;
 		}
-		if (field == EXHAUST_RESET)
-		{
-			CharacterExhaust_Load(menu, &(struct VehExhaustProfile){0});
-			return 1;
-		}
-		struct NativeCharacterMetadata edited = *entry;
-		edited.exhausts = menu->exhausts.configured ? menu->exhausts : (struct VehExhaustProfile){0};
-		if (save->exhausts(&edited))
-		{
-			MM_CharacterModels_Close(menu);
-			return 0;
-		}
-		menu->message = LANG_GetString(LNG_EXPANDED_CHARACTERS_SAVE_FAILED);
-		OtherFX_Play(2, 1);
+		const struct VehExhaustProfile defaults = {0};
+		if (CharacterExhaust_Save(menu, entry, save, &defaults)) { CharacterExhaust_Load(menu, &defaults); }
 	}
-	return 1;
 }
 
 static void CharacterExhaust_DrawRow(const struct CharacterModelMenu *menu, int row, int y, u32 *ot)
@@ -174,7 +187,7 @@ static void CharacterExhaust_DrawRow(const struct CharacterModelMenu *menu, int 
 	static const int labels[] = {
 	    LNG_EXPANDED_CHARACTERS_EXHAUST_COUNT, LNG_EXPANDED_CHARACTERS_EXHAUST_OUTLET,
 	    LNG_EXPANDED_CHARACTERS_EXHAUST_POSITION, LNG_EXPANDED_CHARACTERS_EXHAUST_ROTATION,
-	    LNG_EXPANDED_RESTORE_DEFAULTS, LNG_EXPANDED_CONFIRM};
+	    LNG_EXPANDED_RESTORE_DEFAULTS};
 	FullScreenMenu_DrawRowLabel(LANG_GetString(labels[field]), y, ot);
 	if (field >= EXHAUST_RESET) { return; }
 	const struct VehExhaustOutlet *outlet = &menu->exhausts.outlets[menu->outlet];
