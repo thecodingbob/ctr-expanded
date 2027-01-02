@@ -196,12 +196,18 @@ static void TestVoiceTiming(const char *path)
 	CTR_TEST_CHECK_EQ(s_audio.xa.volumeLeft, volume, "CD gain holds until the IRQ");
 	NativeAudio_AdvanceXAOutputFrameNoLock();
 	CTR_TEST_CHECK_EQ(s_audio.xa.volumeRight, volume - CDSYS_XA_FADE_VOLUME_STEP, "first IRQ lowers gain once");
+	CTR_TEST_CHECK(s_audio.commonAttr.cd.volume.left == s_audio.xa.volumeLeft &&
+	               s_audio.commonAttr.cd.volume.right == s_audio.xa.volumeRight, "the IRQ also updates both SPU CD registers");
 	NativeAudio_SetXAVolume(volume, volume);
 	CTR_TEST_CHECK_EQ(s_audio.xa.volumeLeft, volume - CDSYS_XA_FADE_VOLUME_STEP, "a later pause cannot raise the fading gain");
 	for (int i = 0; i < 31 * STEP - 1; i++) { NativeAudio_AdvanceXAOutputFrameNoLock(); }
 	CTR_TEST_CHECK(s_audio.xa.active && s_audio.xa.volumeLeft == 896, "last nonzero step lasts a full half-buffer");
 	NativeAudio_AdvanceXAOutputFrameNoLock();
 	CTR_TEST_CHECK(!s_audio.xa.active && !s_audio.xa.volumeRight, "the 32nd step stops playback without wrapping");
+	NativeAudio_SpuSetCommonCDVolume(123, 456);
+	CTR_TEST_CHECK(s_audio.xa.volumeLeft == 123 && s_audio.xa.volumeRight == 456 &&
+	               s_audio.commonAttr.cd.volume.left == 123 && s_audio.commonAttr.cd.volume.right == 456,
+	               "an explicit SPU write preserves independent channel levels");
 	NativeAudio_UnlockOutput();
 	NativeAudio_LoadCharacterVoices(NULL, 0);
 	CTR_TEST_CHECK(NativeAudio_PlayXATrack(NATIVE_XA_GAME, 0, volume, volume) &&

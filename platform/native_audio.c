@@ -927,6 +927,15 @@ internal void NativeAudio_UpdateXAPositionFromOutputFrameNoLock(void)
 	s_audio.xa.positionFp = ((s_audio.xa.outputFrame * (u64)s_audio.xa.sampleRate) << NATIVE_AUDIO_FP_SHIFT) / NATIVE_AUDIO_SAMPLE_RATE;
 }
 
+internal void NativeAudio_SetCDVolumeNoLock(s16 left, s16 right)
+{
+	s_audio.xa.volumeLeft = left;
+	s_audio.xa.volumeRight = right;
+	s_audio.commonAttr.cd.volume.left = left;
+	s_audio.commonAttr.cd.volume.right = right;
+	s_audio.commonAttr.mask |= SPU_COMMON_CDVOLL | SPU_COMMON_CDVOLR;
+}
+
 internal void NativeAudio_AdvanceXAOutputFrameNoLock(void)
 {
 	s_audio.xa.outputFrame++;
@@ -935,10 +944,8 @@ internal void NativeAudio_AdvanceXAOutputFrameNoLock(void)
 	int fade = s_audio.xaStream.fadeFrame;
 	if (fade && s_audio.xa.outputFrame >= (u64)fade && s_audio.xa.outputFrame % CDSYS_SPU_DECODED_HALF_SAMPLES == 0)
 	{
-		s_audio.xa.volumeLeft = (s16)SDL_max(0, s_audio.xa.volumeLeft - CDSYS_XA_FADE_VOLUME_STEP);
-		s_audio.xa.volumeRight = (s16)SDL_max(0, s_audio.xa.volumeRight - CDSYS_XA_FADE_VOLUME_STEP);
-		s_audio.commonAttr.cd.volume.left = s_audio.xa.volumeLeft;
-		s_audio.commonAttr.cd.volume.right = s_audio.xa.volumeRight;
+		NativeAudio_SetCDVolumeNoLock((s16)SDL_max(0, s_audio.xa.volumeLeft - CDSYS_XA_FADE_VOLUME_STEP),
+		                              (s16)SDL_max(0, s_audio.xa.volumeRight - CDSYS_XA_FADE_VOLUME_STEP));
 		if (!s_audio.xa.volumeLeft && !s_audio.xa.volumeRight) { s_audio.xa.active = 0; }
 	}
 	u64 outputFrameCount = NativeAudio_GetXAOutputFrameCount(s_audio.xa.frameCount, s_audio.xa.sampleRate);
@@ -3669,13 +3676,7 @@ void NativeAudio_SpuSetCommonCDMix(s32 enabled)
 void NativeAudio_SpuSetCommonCDVolume(s16 left, s16 right)
 {
 	NativeAudio_LockOutput();
-
-	s_audio.xa.volumeLeft = left;
-	s_audio.xa.volumeRight = right;
-	s_audio.commonAttr.cd.volume.left = left;
-	s_audio.commonAttr.cd.volume.right = right;
-	s_audio.commonAttr.mask |= SPU_COMMON_CDVOLL | SPU_COMMON_CDVOLR;
-
+	NativeAudio_SetCDVolumeNoLock(left, right);
 	NativeAudio_UnlockOutput();
 }
 
@@ -3724,11 +3725,7 @@ void NativeAudio_SetXAVolume(int volumeLeft, int volumeRight)
 		volumeLeft = SDL_min(volumeLeft, s_audio.xa.volumeLeft);
 		volumeRight = SDL_min(volumeRight, s_audio.xa.volumeRight);
 	}
-	s_audio.xa.volumeLeft = (s16)volumeLeft;
-	s_audio.xa.volumeRight = (s16)volumeRight;
-	s_audio.commonAttr.cd.volume.left = (s16)volumeLeft;
-	s_audio.commonAttr.cd.volume.right = (s16)volumeRight;
-	s_audio.commonAttr.mask |= SPU_COMMON_CDVOLL | SPU_COMMON_CDVOLR;
+	NativeAudio_SetCDVolumeNoLock((s16)volumeLeft, (s16)volumeRight);
 
 	NativeAudio_UnlockOutput();
 }
@@ -3789,11 +3786,7 @@ internal int NativeAudio_PlayXATrackInternal(int categoryID, int xaID, int volum
 	s_audio.xa.positionFp = 0;
 	s_audio.xa.outputFrame = 0;
 	s_audio.xa.stepFp = (u32)(((u64)prepared.sampleRate << NATIVE_AUDIO_FP_SHIFT) / NATIVE_AUDIO_SAMPLE_RATE);
-	s_audio.xa.volumeLeft = (s16)volumeLeft;
-	s_audio.xa.volumeRight = (s16)volumeRight;
-	s_audio.commonAttr.cd.volume.left = (s16)volumeLeft;
-	s_audio.commonAttr.cd.volume.right = (s16)volumeRight;
-	s_audio.commonAttr.mask |= SPU_COMMON_CDVOLL | SPU_COMMON_CDVOLR;
+	NativeAudio_SetCDVolumeNoLock((s16)volumeLeft, (s16)volumeRight);
 	s_audio.xa.active = 1;
 
 	NativeAudio_UnlockOutput();
@@ -3865,11 +3858,7 @@ int NativeAudio_PlayXAFile(const char *relativePath, int channelFilter, int volu
 	s_audio.xa.positionFp = 0;
 	s_audio.xa.outputFrame = 0;
 	s_audio.xa.stepFp = (u32)(((u64)prepared.sampleRate << NATIVE_AUDIO_FP_SHIFT) / NATIVE_AUDIO_SAMPLE_RATE);
-	s_audio.xa.volumeLeft = (s16)volumeLeft;
-	s_audio.xa.volumeRight = (s16)volumeRight;
-	s_audio.commonAttr.cd.volume.left = (s16)volumeLeft;
-	s_audio.commonAttr.cd.volume.right = (s16)volumeRight;
-	s_audio.commonAttr.mask |= SPU_COMMON_CDVOLL | SPU_COMMON_CDVOLR;
+	NativeAudio_SetCDVolumeNoLock((s16)volumeLeft, (s16)volumeRight);
 	s_audio.xa.active = 1;
 
 	NativeAudio_UnlockOutput();
