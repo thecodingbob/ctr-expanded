@@ -11,6 +11,7 @@ NativeConfig g_config;
 static struct GameTracker game;
 static struct Driver driver;
 static bool connected;
+static int connectionDelay;
 static char sent[LOG_CAPACITY]; // every command but the running time
 static char lastTime[LIVESPLIT_COMMAND_SIZE];
 static uint64_t now;
@@ -21,12 +22,21 @@ void NativeLiveSplitClient_Update(uint16_t port, uint64_t nowMS)
 {
 	(void)port;
 	(void)nowMS;
+	if (connectionDelay > 0)
+	{
+		connectionDelay--;
+		return;
+	}
 	connected = true;
 }
 bool NativeLiveSplitClient_IsConnected(void) { return connected; }
 void NativeLiveSplitClient_Close(void) { connected = false; }
 void NativeLiveSplitClient_Send(const char *command)
 {
+	if (!connected)
+	{
+		CtrTest_Bail("command sent before connection");
+	}
 	if (strncmp(command, "setgametime ", strlen("setgametime ")) == 0)
 	{
 		snprintf(lastTime, sizeof(lastTime), "%s", command + strlen("setgametime "));
@@ -73,7 +83,7 @@ static bool Sent(const char *expected)
 	return same;
 }
 
-static void NewRun(void)
+static void PrepareRun(void)
 {
 	memset(&s_run, 0, sizeof(s_run));
 	memset(&game, 0, sizeof(game));
@@ -82,10 +92,16 @@ static void NewRun(void)
 	sdata->mainGameState = LIVESPLIT_GAMEPLAY_STATE;
 	game.drivers[0] = &driver;
 	game.numPlyrCurrGame = 1;
-	Enter(N_SANITY_BEACH, 0);
+	connected = false;
+	connectionDelay = 1;
 	sent[0] = '\0';
-	s_run.active = false;
-	Step(FRAME_MS);
+	lastTime[0] = '\0';
+}
+
+static void NewRun(void)
+{
+	PrepareRun();
+	Enter(N_SANITY_BEACH, 0);
 }
 
 #define START_COMMANDS "reset;starttimer;pausegametime;"
@@ -96,6 +112,22 @@ static void TestStart(void)
 	NewRun();
 	CTR_TEST_CHECK(Sent(START_COMMANDS), "a new Adventure starts the timer");
 	CTR_TEST_CHECK(strcmp(lastTime, "0:00:00.000") == 0, "the run starts at zero");
+	g_config.liveSplit = false;
+	Step(FRAME_MS);
+	CTR_TEST_CHECK(Sent("reset;") && !connected && !s_run.active, "disable resets before closing");
+
+	PrepareRun();
+	game.gameMode1 = ADVENTURE_MODE;
+	game.levelID = N_SANITY_BEACH;
+	Step(FRAME_MS);
+	CTR_TEST_CHECK(!s_run.active && Sent(""), "connection pending at hub entry");
+	game.gameMode1 |= PAUSE_1;
+	Step(FRAME_MS);
+	CTR_TEST_CHECK(connected && !s_run.active && Sent(""), "connecting in pause does not start");
+	game.gameMode1 &= ~PAUSE_1;
+	Step(FRAME_MS);
+	Step(FRAME_MS);
+	CTR_TEST_CHECK(Sent(START_COMMANDS), "starts once when connected and in control");
 }
 
 static void TestClock(void)

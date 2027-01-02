@@ -108,8 +108,8 @@ void NativeLiveSplit_Update(const struct GameTracker *gGT, uint64_t nowMS)
 {
 	if (!g_config.liveSplit || NativeReplayScheduler_IsPlayback())
 	{
+		LiveSplit_ResetRun();
 		NativeLiveSplitClient_Close();
-		s_run.active = false;
 		return;
 	}
 	const bool wasConnected = NativeLiveSplitClient_IsConnected();
@@ -143,7 +143,8 @@ void NativeLiveSplit_Update(const struct GameTracker *gGT, uint64_t nowMS)
 			LiveSplit_SendTime();
 		}
 	}
-	else if (!loading && !s_run.stateLoaded && LiveSplit_IsNewAdventure(gGT))
+	else if (!loading && !s_run.stateLoaded && NativeLiveSplitClient_IsConnected() &&
+	         !(gGT->gameMode1 & PAUSE_1) && LiveSplit_IsNewAdventure(gGT))
 	{
 		LiveSplit_Start(nowMS);
 	}

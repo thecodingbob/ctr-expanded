@@ -554,7 +554,6 @@ const ConfigEntry g_configEntries[] = {
     {
         .section = CONFIG_SECTION_ADVENTURE,
         .key = "live_split",
-        .availableDuringPause = true,
         .lngKey = LNG_EXPANDED_CONFIG_LIVE_SPLIT,
         .type = CFG_BOOL,
         .valuePtr = &g_config.liveSplit
