@@ -70,7 +70,7 @@ int MM_ContentImport_GetCharacterReview(struct CharacterImportReviewView *view)
 	// Why it starts out excluded.
 	if (view->message == NULL && !candidate->included && candidate->installed)
 	{
-		view->message = LANG_GetString(LNG_EXPANDED_CONTENT_CHARACTER_DUPLICATE);
+		view->message = LANG_GetString(LNG_EXPANDED_IMPORT_DUPLICATE);
 	}
 	return 1;
 }

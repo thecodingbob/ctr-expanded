@@ -119,7 +119,7 @@ static void TrackPreviewPage_Input(const struct NativeTrackMetadata *track, u32 
 		// A background capture must not overwrite the chosen image.
 		NativeTrackPreview_CancelCapture();
 		s_trackPreviewPage.choosing = NativeFileDialog_OpenImage() != 0;
-		if (!s_trackPreviewPage.choosing) { s_trackPreviewPage.message = LANG_GetString(LNG_EXPANDED_TRACKS_DIALOG_FAILED); }
+		if (!s_trackPreviewPage.choosing) { s_trackPreviewPage.message = LANG_GetString(LNG_EXPANDED_CONTENT_DIALOG_FAILED); }
 	}
 }
 

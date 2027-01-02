@@ -1186,8 +1186,11 @@ static void PatchTest_MixedCharacters(const char *root)
 	               "a mixed review can contain a validated track alongside character packages");
 	CTR_TEST_CHECK(NativeTrackImport_Directory(library, source, "Mixed") == LNG_RESULT_OK,
 	               "the mixed transaction conflict fixture is installed independently");
-	struct ContentImportJob job = {.characters = batch};
+	struct ContentImportJob job = {0};
 	SDL_strlcpy(job.assets, assets, sizeof(job.assets));
+	CTR_TEST_CHECK(XdeltaJob_Install(&job, prepared, library) == LNG_EXPANDED_CONTENT_SELECT_ONE,
+	               "an empty selection prompts for either a track or a character");
+	job.characters = batch;
 	CTR_TEST_CHECK(XdeltaJob_Install(&job, "missing-track-directory", library) == LNG_RESULT_OK &&
 	               !job.installedTracks && NativeCharacterImport_Rollback(batch),
 	               "character-only publication does not scan or depend on the prepared track directory");

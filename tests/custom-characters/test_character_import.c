@@ -135,7 +135,7 @@ static void CharacterImportTest_Discovery(const char *root)
 	CTR_TEST_CHECK(NativeCharacterImport_Preflight(batch, assets) == LNG_RESULT_OK &&
 	               NativeCharacterImport_Publish(batch, &cancel) == LNG_RESULT_OK,
 	               "character-only publication does not require a selected track");
-	CTR_TEST_CHECK(NativeCharacterImport_Preflight(batch, assets) == LNG_EXPANDED_CONTENT_CHARACTER_CONFLICT,
+	CTR_TEST_CHECK(NativeCharacterImport_Preflight(batch, assets) == LNG_EXPANDED_IMPORT_DUPLICATE,
 	               "an existing character destination cannot be overwritten");
 	CTR_TEST_CHECK(NativeCharacterImport_Rollback(batch), "character rollback returns published packages to review staging");
 	char relocated[NATIVE_CHARACTER_PATH_BYTES], manifest[NATIVE_CHARACTER_PATH_BYTES], duplicateManifest[NATIVE_CHARACTER_PATH_BYTES];
@@ -144,7 +144,7 @@ static void CharacterImportTest_Discovery(const char *root)
 	CharacterImport_Path(manifest, first->metadata.directory, "character.ini");
 	CharacterImport_Path(duplicateManifest, relocated, "character.ini");
 	CTR_TEST_CHECK(SDL_CopyFile(manifest, duplicateManifest) &&
-	               NativeCharacterImport_Preflight(batch, assets) == LNG_EXPANDED_CONTENT_CHARACTER_CONFLICT,
+	               NativeCharacterImport_Preflight(batch, assets) == LNG_EXPANDED_IMPORT_DUPLICATE,
 	               "identity collisions are rejected even when an installed package has a different directory name");
 	NativeCharacterImport_ExcludeInstalled(batch, assets);
 	CTR_TEST_CHECK(first->installed && !first->included && NativeCharacterImport_Get(batch, 1)->included &&
@@ -157,7 +157,7 @@ static void CharacterImportTest_Discovery(const char *root)
 	NativeExternalFile_RemoveTree(relocated);
 	SDL_strlcpy(other->identity, batch->items[0].candidate.metadata.identity, sizeof(other->identity));
 	batch->items[1].candidate.included = true;
-	CTR_TEST_CHECK(NativeCharacterImport_Preflight(batch, assets) == LNG_EXPANDED_CONTENT_CHARACTER_CONFLICT, "one character cannot be installed twice");
+	CTR_TEST_CHECK(NativeCharacterImport_Preflight(batch, assets) == LNG_EXPANDED_IMPORT_DUPLICATE_SELECTION, "one character cannot be selected twice");
 	SDL_strlcpy(other->identity, content, sizeof(other->identity));
 	SDL_SetAtomicInt(&cancel, 1);
 	CTR_TEST_CHECK(NativeCharacterImport_Publish(batch, &cancel) == LNG_EXPANDED_PATCH_CANCELLED &&
@@ -353,6 +353,21 @@ static void CharacterImportTest_Folder(const char *root)
 	               "the staged copy keeps the manifest metadata and has no disc source");
 	CTR_TEST_CHECK(CharacterImport_Path(path, work, "characters/folder-racer/audio/notes.txt") && SDL_GetPathInfo(path, &info),
 	               "the whole package tree is copied, not only its models");
+	char longAssets[NATIVE_CHARACTER_PATH_BYTES];
+	memset(longAssets, 'a', sizeof(longAssets) - 1);
+	longAssets[sizeof(longAssets) - 1] = '\0';
+	CTR_TEST_CHECK(NativeCharacterImport_Preflight(batch, longAssets) == LNG_EXPANDED_IMPORT_PATH_TOO_LONG,
+	               "an oversized library path is reported before creating the directory");
+	CTR_TEST_CHECK(NativeCharacterImport_Preflight(batch, path) == LNG_EXPANDED_IMPORT_CREATE_LIBRARY_FAILED,
+	               "a file blocking library creation is reported as a library error");
+	CTR_TEST_CHECK(NativeCharacterImport_Preflight(batch, assets) == LNG_RESULT_OK &&
+	               SDL_CreateDirectory(batch->items[0].target) &&
+	               NativeCharacterImport_Publish(batch, &cancel) == LNG_EXPANDED_IMPORT_DESTINATION_EXISTS &&
+	               SDL_RemovePath(batch->items[0].target),
+	               "a destination occupied after preflight is reported without replacing it");
+	CTR_TEST_CHECK(CharacterImport_Path(batch->items[0].target, work, "missing-parent/racer") &&
+	               NativeCharacterImport_Publish(batch, &cancel) == LNG_EXPANDED_IMPORT_PUBLISH_FAILED,
+	               "a failed rename reports an installation error");
 	CTR_TEST_CHECK(NativeCharacterImport_Preflight(batch, assets) == LNG_RESULT_OK &&
 	               NativeCharacterImport_Publish(batch, &cancel) == LNG_RESULT_OK &&
 	               CharacterImport_Path(path, assets, "characters/folder-racer/character.ini") && SDL_GetPathInfo(path, &info) &&
@@ -404,7 +419,7 @@ static void CharacterImportTest_Folder(const char *root)
 	CharacterImport_Path(path, missing, "character.ini");
 	CtrTest_WriteFile(path, "[character]\nname = No Identity\n", 31);
 	batch = NativeCharacterImport_Create(TestRetailSource);
-	CTR_TEST_CHECK(NativeCharacterImport_AddFolder(batch, work, missing, "folder-bad-manifest", &cancel) == LNG_EXPANDED_IMPORT_INVALID_METADATA_FILES,
+	CTR_TEST_CHECK(NativeCharacterImport_AddFolder(batch, work, missing, "folder-bad-manifest", &cancel) == LNG_EXPANDED_IMPORT_INVALID_CHARACTER_METADATA_FILES,
 	               "an existing but invalid character.ini is still rejected");
 	NativeCharacterImport_Destroy(batch);
 }

@@ -217,7 +217,7 @@ static void CustomTracks_DrawImportReviewRow(const void *context, int row, int y
 {
 	(void)selected;
 	const struct TrackImportReviewView *view = context;
-	static const int labels[] = {LNG_EXPANDED_TRACKS_TRACK, LNG_EXPANDED_TRACKS_IMPORT, LNG_EXPANDED_TRACKS_NAME, LNG_EXPANDED_TRACKS_AUTHOR, LNG_EXPANDED_TRACKS_MUSIC_TRACK, LNG_EXPANDED_TRACKS_RELIC_TIMES, LNG_EXPANDED_TRACKS_TRACKROM_LOD, LNG_EXPANDED_TRACKS_PREVIEW_IMAGE, LNG_EXPANDED_TRACKS_MINIMAP, LNG_EXPANDED_TRACKS_BACK};
+	static const int labels[] = {LNG_EXPANDED_TRACKS_TRACK, LNG_EXPANDED_CONTENT_IMPORT, LNG_EXPANDED_TRACKS_NAME, LNG_EXPANDED_TRACKS_AUTHOR, LNG_EXPANDED_TRACKS_MUSIC_TRACK, LNG_EXPANDED_TRACKS_RELIC_TIMES, LNG_EXPANDED_TRACKS_TRACKROM_LOD, LNG_EXPANDED_TRACKS_PREVIEW_IMAGE, LNG_EXPANDED_TRACKS_MINIMAP, LNG_EXPANDED_TRACKS_BACK};
 	static const int installedLabels[] = {LNG_EXPANDED_TRACKS_TRACK, LNG_EXPANDED_TRACKS_ACTIVE, LNG_EXPANDED_TRACKS_NAME, LNG_EXPANDED_TRACKS_AUTHOR, LNG_EXPANDED_TRACKS_MUSIC_TRACK, LNG_EXPANDED_TRACKS_RELIC_TIMES, LNG_EXPANDED_TRACKS_TRACKROM_LOD, LNG_EXPANDED_TRACKS_PREVIEW_IMAGE, LNG_EXPANDED_TRACKS_MINIMAP, LNG_EXPANDED_TRACKS_DELETE, LNG_EXPANDED_TRACKS_BACK};
 	const char *label = LANG_GetString(view->installed ? installedLabels[row] : labels[row]);
 	if ((row == TRACK_REVIEW_RELIC_TIMES && !view->relicAvailable) ||
@@ -479,7 +479,7 @@ static void ContentImport_DrawCharacterRow(const void *context, int row, int y, 
 		return;
 	}
 	int label = row == CHARACTER_MENU_SELECTOR ? LNG_EXPANDED_CONTENT_CHARACTERS :
-	    row == CHARACTER_MENU_STATUS ? LNG_EXPANDED_TRACKS_IMPORT : LNG_EXPANDED_TRACKS_BACK;
+	    row == CHARACTER_MENU_STATUS ? LNG_EXPANDED_CONTENT_IMPORT : LNG_EXPANDED_TRACKS_BACK;
 	FullScreenMenu_DrawRowLabel(LANG_GetString(label), y, ot);
 	if (row == CHARACTER_MENU_SELECTOR) { ContentMenu_DrawReviewPosition(view->index, view->count, y, ot); }
 	else if (row == CHARACTER_MENU_STATUS) { ContentMenu_DrawIncluded(view->candidate->included, y, ot); }
@@ -520,7 +520,7 @@ static void ContentImport_DrawCharacters(const struct CharacterImportReviewView 
 
 static void ContentImport_DrawAdventureRow(const void *context, int row, int y, bool selected, u32 *ot)
 {
-	static const int labels[ADVENTURE_REVIEW_ROWS] = {LNG_EXPANDED_TRACKS_IMPORT, LNG_EXPANDED_TRACKS_NAME, LNG_EXPANDED_TRACKS_AUTHOR,
+	static const int labels[ADVENTURE_REVIEW_ROWS] = {LNG_EXPANDED_CONTENT_IMPORT, LNG_EXPANDED_TRACKS_NAME, LNG_EXPANDED_TRACKS_AUTHOR,
 	                                                  LNG_EXPANDED_TRACKS_BACK};
 	const struct AdventureImportReviewView *view = context;
 	const char *editing = selected ? view->editingValue : NULL;
@@ -663,7 +663,7 @@ b32 MM_CustomContent_Update(struct RectMenu *menu)
 		CustomTracks_DrawAvailable(menu, pad, gGT, ot);
 		return true;
 	}
-	const char *rootItems[] = {LANG_GetString(LNG_EXPANDED_CONTENT_MANAGE), LANG_GetString(LNG_EXPANDED_TRACKS_IMPORT), LANG_GetString(LNG_EXPANDED_TRACKS_REFRESH)};
+	const char *rootItems[] = {LANG_GetString(LNG_EXPANDED_CONTENT_MANAGE), LANG_GetString(LNG_EXPANDED_CONTENT_IMPORT), LANG_GetString(LNG_EXPANDED_TRACKS_REFRESH)};
 	const char *manageItems[] = {
 		[CUSTOM_CONTENT_MANAGE_TRACKS] = LANG_GetString(LNG_EXPANDED_CONTENT_TRACKS),
 		[CUSTOM_CONTENT_MANAGE_CHARACTERS] = LANG_GetString(LNG_EXPANDED_CONTENT_CHARACTERS),
@@ -676,8 +676,8 @@ b32 MM_CustomContent_Update(struct RectMenu *menu)
 		[CONTENT_IMPORT_CHARACTER_FOLDER] = LANG_GetString(LNG_EXPANDED_CONTENT_CHARACTER),
 	};
 	const char *importItems[] = {
-		[CUSTOM_CONTENT_IMPORT_FOLDER_ROW] = LANG_GetString(LNG_EXPANDED_TRACKS_FOLDER),
-		[CUSTOM_CONTENT_IMPORT_PATCH_ROW] = LANG_GetString(LNG_EXPANDED_TRACKS_XDELTA_PATCH),
+		[CUSTOM_CONTENT_IMPORT_FOLDER_ROW] = LANG_GetString(LNG_EXPANDED_CONTENT_FOLDER),
+		[CUSTOM_CONTENT_IMPORT_PATCH_ROW] = LANG_GetString(LNG_EXPANDED_CONTENT_XDELTA_PATCH),
 		[CUSTOM_CONTENT_IMPORT_MUSIC_ROW] = LANG_GetString(LNG_EXPANDED_CONTENT_MUSIC_FILE),
 		[CUSTOM_CONTENT_IMPORT_ADVENTURE_ROW] = LANG_GetString(LNG_EXPANDED_ADVENTURE_TOML),
 	};
@@ -686,7 +686,7 @@ b32 MM_CustomContent_Update(struct RectMenu *menu)
 		const bool folder = s_customContentPage == CUSTOM_CONTENT_IMPORT_FOLDER;
 		const int rows = folder ? (int)len(folderItems) : (int)len(manageItems);
 		FullScreenMenu_NavScroll(pad, &s_customContentScroll, &menu->rowSelected, rows);
-		FullScreenMenu_DrawScreen(LANG_GetString(folder ? LNG_EXPANDED_TRACKS_FOLDER : LNG_EXPANDED_CONTENT_MANAGE), 0, &s_customContentScroll,
+		FullScreenMenu_DrawScreen(LANG_GetString(folder ? LNG_EXPANDED_CONTENT_FOLDER : LNG_EXPANDED_CONTENT_MANAGE), 0, &s_customContentScroll,
 		                          rows, menu->rowSelected, CustomContent_DrawMenuRow, folder ? folderItems : manageItems, gGT, ot);
 		if (folder && FullScreenMenu_Confirm((u32)pad->buttonsTapped))
 		{
@@ -724,7 +724,7 @@ b32 MM_CustomContent_Update(struct RectMenu *menu)
 	const char *const *items = choosingImport ? importItems : rootItems;
 	const int count = choosingImport ? (int)len(importItems) : (int)len(rootItems);
 	FullScreenMenu_NavScroll(pad, &s_customContentScroll, &menu->rowSelected, count);
-	FullScreenMenu_DrawScreen(LANG_GetString(choosingImport ? LNG_EXPANDED_TRACKS_IMPORT : LNG_EXPANDED_CONFIG_CUSTOM_TRACKS), 0, &s_customContentScroll, count,
+	FullScreenMenu_DrawScreen(LANG_GetString(choosingImport ? LNG_EXPANDED_CONTENT_IMPORT : LNG_EXPANDED_CONFIG_CUSTOM_TRACKS), 0, &s_customContentScroll, count,
 	                          menu->rowSelected, CustomContent_DrawMenuRow, items, gGT, ot);
 	const bool canOpen = choosingImport || menu->rowSelected == 0 || s_customContentEditingEnabled;
 	if (canOpen && FullScreenMenu_Confirm((u32)pad->buttonsTapped))

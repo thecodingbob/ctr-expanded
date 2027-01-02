@@ -95,7 +95,7 @@ int main(void)
 		fclose(templateFile);
 	}
 	CTR_TEST_SECTION("Named placeholders");
-	const char templates[] = "PATCH_IMPORTED_SKIPPED = '{skipped_music} / {tracks}'\n"
+	const char templates[] = "PATCH_TRACKS_IMPORTED_SKIPPED = '{skipped_music} / {tracks}'\n"
 	                         "TRACKS_REFRESH_SUMMARY = '{tracks} {unknown}'\n"
 	                         "CONTROLS_PLAYER_TITLE = 'PLAYER {player'\n";
 	CTR_TEST_CHECK(NativeTextCatalog_Parse(&selected, NATIVE_TEXT_CATALOG_EXPANDED, templates, sizeof(templates) - 1, &invalid), "templates parse independently");
@@ -105,7 +105,7 @@ int main(void)
 	               "invalid templates remain absent for per-key fallback");
 	const struct TextFormatValue values[] = {{"tracks", "3"}, {"skipped_music", "2"}};
 	char formatted[32];
-	CTR_TEST_CHECK(TextFormat_Apply(formatted, sizeof(formatted), NativeTextCatalog_Get(&selected, LNG_EXPANDED_PATCH_IMPORTED_SKIPPED), values, 2) &&
+	CTR_TEST_CHECK(TextFormat_Apply(formatted, sizeof(formatted), NativeTextCatalog_Get(&selected, LNG_EXPANDED_PATCH_TRACKS_IMPORTED_SKIPPED), values, 2) &&
 	               strcmp(formatted, "2 / 3") == 0, "placeholders can be reordered");
 	CTR_TEST_CHECK(!TextFormat_Apply(formatted, 3, "{tracks} {skipped_music}", values, 2) && formatted[0] == '\0',
 	               "insufficient output space cannot produce partial text");

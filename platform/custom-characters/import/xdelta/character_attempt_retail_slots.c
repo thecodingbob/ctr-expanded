@@ -190,7 +190,7 @@ static enum ExpandedLngString CharacterRetail_DiscoverSlots(struct NativeCharact
 			int different = CharacterImport_Compare(original, sources[detail], &hash, cancel);
 			int retailModel = different > 0 ? CharacterRetail_IsRetailModel(retail, sources[detail], cancel) : 1;
 			if (SDL_GetAtomicInt(cancel)) { return LNG_EXPANDED_PATCH_CANCELLED; }
-			if (different < 0 || retailModel < 0) { return LNG_EXPANDED_IMPORT_INVALID_FILES; }
+			if (different < 0 || retailModel < 0) { return LNG_EXPANDED_IMPORT_INVALID_CHARACTER_FILES; }
 			/* A racing model equal to the retail one still counts when it is drawn with other texels. */
 			bool retextured = different == 0 && detail < NATIVE_CHARACTER_RACER_DETAILS && TextureRetail_Retextured(textures, sources[detail]);
 			// A changed model the game cannot load keeps its fallback rather than failing
@@ -241,7 +241,7 @@ static enum ExpandedLngString CharacterRetail_DiscoverSlots(struct NativeCharact
 				if (!CharacterImport_Path(metadata->models[detail], modelsDirectory, file) ||
 				    !SDL_CopyFile(sources[detail], metadata->models[detail]))
 				{
-					return LNG_EXPANDED_IMPORT_INVALID_FILES;
+					return LNG_EXPANDED_IMPORT_INVALID_CHARACTER_FILES;
 				}
 			}
 			if (best == NULL && detail < NATIVE_CHARACTER_RACER_DETAILS) { best = metadata->models[detail]; }

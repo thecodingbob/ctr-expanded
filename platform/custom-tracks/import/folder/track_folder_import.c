@@ -93,7 +93,7 @@ static enum ExpandedLngString TrackFolder_Install(const char *library, const cha
 		{
 			if (i <= TRACK_IMPORT_VRM)
 			{
-				error = LNG_EXPANDED_IMPORT_MISSING_FILES;
+				error = LNG_EXPANDED_IMPORT_MISSING_TRACK_FILES;
 				break;
 			}
 			continue;
@@ -107,12 +107,12 @@ static enum ExpandedLngString TrackFolder_Install(const char *library, const cha
 	struct NativeTrackRegistry *candidate = NativeTrackRegistry_Create();
 	if (error == LNG_RESULT_OK && (candidate == NULL || !NativeTrackLibrary_ReadDirectory(candidate, staging, name)))
 	{
-		error = LNG_EXPANDED_IMPORT_INVALID_METADATA_FILES;
+		error = LNG_EXPANDED_IMPORT_INVALID_TRACK_METADATA_FILES;
 	}
 	if (error == LNG_RESULT_OK && (!TrackFolder_ValidateFile(candidate, NATIVE_TRACK_FILE_LEV) ||
 	                      !TrackFolder_ValidateFile(candidate, NATIVE_TRACK_FILE_VRM)))
 	{
-		error = LNG_EXPANDED_IMPORT_INVALID_FILES;
+		error = LNG_EXPANDED_IMPORT_INVALID_TRACK_FILES;
 	}
 	if (error == LNG_RESULT_OK)
 	{
