@@ -337,6 +337,8 @@ static void CharacterImportTest_CharacterResources(const char *root)
 	const struct CharacterResourceVoices retailVoices = {0, -1};
 	CTR_TEST_CHECK(CharacterResource_VoicesChanged(disc, disc, xnf, sizeof(xnf), xnf, sizeof(xnf), &retailVoices, &cancel, cache) == 0,
 	               "an unchanged voice set retains retail fallback instead of bundling an unrelated source voice");
+	CTR_TEST_CHECK(cache[0].clip.size == 2 * PATCH_DISC_RAW_BYTES && cache[0].clip.capacity == cache[0].clip.size &&
+	               cache[0].clip.bytes[PATCH_DISC_RAW_BYTES + 24] == 26, "cached allocation keeps only the two selected sectors");
 	const struct CharacterResourceVoices appendedVoices = {0, 0};
 	for (int role = 0; role < NATIVE_CHARACTER_XA_VOICES; role++) { free(cache[role].clip.bytes); cache[role] = (struct CharacterResourceXACache){0}; }
 	CTR_TEST_CHECK(CharacterResource_VoicesChanged(disc, disc, xnf, sizeof(xnf), xnf, sizeof(xnf), &appendedVoices, &cancel, cache) == 1,

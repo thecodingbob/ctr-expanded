@@ -253,6 +253,16 @@ static int CharacterResource_VoicesChanged(const char *original, const char *pat
 		struct CharacterResourceXA next = CharacterResource_ReadXA(patched, newXnf, newSize, id, cancel);
 		bool changed = next.bytes != NULL && (voices->first >= 0 || (old.bytes != NULL && !CharacterResource_XAEqual(&old, &next)));
 		free(old.bytes);
+		// Only the selected channel needs to survive until publication.
+		if (next.size && next.size < next.capacity)
+		{
+			unsigned char *trimmed = realloc(next.bytes, next.size);
+			if (trimmed)
+			{
+				next.bytes = trimmed;
+				next.capacity = next.size;
+			}
+		}
 		if (next.capacity <= CHARACTER_IMPORT_XA_LIMIT - cached)
 		{
 			cache[role].clip = next;
