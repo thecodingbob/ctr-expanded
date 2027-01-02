@@ -9,11 +9,8 @@ enum CharacterExhaustRow
 {
 	EXHAUST_COUNT,
 	EXHAUST_OUTLET,
-	EXHAUST_X,
-	EXHAUST_Y,
-	EXHAUST_Z,
-	EXHAUST_PITCH,
-	EXHAUST_YAW,
+	EXHAUST_POSITION,
+	EXHAUST_ROTATION,
 	EXHAUST_RESET,
 	EXHAUST_APPLY,
 	EXHAUST_ROWS,
@@ -45,43 +42,113 @@ static void CharacterExhaust_Load(struct CharacterModelMenu *menu, const struct 
 	VehExhaust_Prepare(&menu->layout, &menu->exhausts);
 }
 
-static void CharacterExhaust_Adjust(struct CharacterModelMenu *menu, int field, u32 buttons)
+static int CharacterExhaust_Hint(const struct CharacterModelMenu *menu)
 {
-	const u32 held = GAMEPADS->gamepad[0].buttonsHeldCurrFrame;
-	struct VehExhaustProfile *profile = &menu->exhausts;
-	if (field == EXHAUST_OUTLET)
+	int field = CharacterExhaust_Field(menu, menu->row);
+	if (menu->adjustment.active)
 	{
-		FullScreenMenu_OptionAdjust(&menu->outlet, buttons, held, 0, profile->count - 1, 1);
+		return field == EXHAUST_POSITION ? LNG_EXPANDED_CHARACTERS_EXHAUST_MOVE_HINT : LNG_EXPANDED_CHARACTERS_EXHAUST_AIM_HINT;
+	}
+	if (field == EXHAUST_POSITION || field == EXHAUST_ROTATION) { return LNG_EXPANDED_CHARACTERS_EXHAUST_EDIT_HINT; }
+	return LNG_EXPANDED_CHARACTERS_ROTATE_HINT;
+}
+
+static int CharacterExhaust_Axis(int stick, u32 buttons, u32 negative, u32 positive)
+{
+	enum { CENTER = 128, TRAVEL = CENTER - 1 };
+	if (buttons & (negative | positive))
+	{
+		return FP_ONE * (((buttons & positive) != 0) - ((buttons & negative) != 0));
+	}
+	int value = stick - CENTER;
+	if (value < -TRAVEL) { value = -TRAVEL; }
+	return value * FP_ONE / TRAVEL;
+}
+
+// Accumulate sub-unit movement so a light touch and diagonal motion stay precise.
+static bool CharacterExhaust_Move(int16_t *value, int *remainder, int delta, int limit)
+{
+	*remainder += delta;
+	int step = *remainder / FP_ONE;
+	*remainder %= FP_ONE;
+	int next = *value;
+	if (!FullScreenMenu_OptionStep(&next, step, -limit, limit, 1)) { return false; }
+	*value = (int16_t)next;
+	return true;
+}
+
+static void CharacterExhaust_Adjust(struct CharacterModelMenu *menu, const struct GamepadBuffer *pad, u32 buttons)
+{
+	struct VehExhaustOutlet *outlet = &menu->exhausts.outlets[menu->outlet];
+	if (FullScreenMenu_Back(buttons))
+	{
+		*outlet = menu->adjustment.original;
+		menu->exhausts.configured = menu->adjustment.wasConfigured;
+		VehExhaust_Prepare(&menu->layout, &menu->exhausts);
+		menu->adjustment.active = false;
 		return;
 	}
-	if (field == EXHAUST_COUNT)
+	if (FullScreenMenu_Confirm(buttons))
 	{
-		int count = profile->count;
-		if (!FullScreenMenu_OptionAdjust(&count, buttons, held, 0, VEH_EXHAUST_MAX, 1)) { return; }
-		profile->count = (uint8_t)count;
-		if (menu->outlet >= count) { menu->outlet = count ? count - 1 : 0; }
+		menu->adjustment.active = false;
+		return;
+	}
+	const u32 held = buttons | pad->buttonsHeldCurrFrame;
+	// Viewed from behind, local +X points left and +Z points toward the nose.
+	int dx = -CharacterExhaust_Axis(pad->stickRX, held, BTN_LEFT, BTN_RIGHT);
+	int dy = CharacterExhaust_Axis(pad->stickRY, held, BTN_UP, BTN_DOWN);
+	bool changed;
+	if (menu->row == EXHAUST_POSITION)
+	{
+		int dz = FP_ONE * (((held & BTN_L2) != 0) - ((held & BTN_R2) != 0));
+		changed = CharacterExhaust_Move(&outlet->x, &menu->adjustment.remainder[0], dx, VEH_EXHAUST_POSITION_LIMIT);
+		changed |= CharacterExhaust_Move(&outlet->y, &menu->adjustment.remainder[1], -dy, VEH_EXHAUST_POSITION_LIMIT);
+		changed |= CharacterExhaust_Move(&outlet->z, &menu->adjustment.remainder[2], dz, VEH_EXHAUST_POSITION_LIMIT);
 	}
 	else
 	{
-		struct VehExhaustOutlet *outlet = &profile->outlets[menu->outlet];
-		int16_t *values[] = {&outlet->x, &outlet->y, &outlet->z, &outlet->pitch, &outlet->yaw};
-		const int limit = field >= EXHAUST_PITCH ? VEH_EXHAUST_ANGLE_LIMIT : VEH_EXHAUST_POSITION_LIMIT;
-		int value = *values[field - EXHAUST_X];
-		if (!FullScreenMenu_OptionAdjust(&value, buttons, held, -limit, limit, 1)) { return; }
-		*values[field - EXHAUST_X] = (int16_t)value;
+		changed = CharacterExhaust_Move(&outlet->yaw, &menu->adjustment.remainder[0], dx, VEH_EXHAUST_ANGLE_LIMIT);
+		changed |= CharacterExhaust_Move(&outlet->pitch, &menu->adjustment.remainder[1], -dy, VEH_EXHAUST_ANGLE_LIMIT);
 	}
-	profile->configured = true;
-	menu->message = NULL;
-	VehExhaust_Prepare(&menu->layout, profile);
+	if (changed)
+	{
+		menu->exhausts.configured = true;
+		VehExhaust_Prepare(&menu->layout, &menu->exhausts);
+	}
 }
 
 static int CharacterExhaust_Update(struct CharacterModelMenu *menu, const struct NativeCharacterMetadata *entry,
                                    u32 buttons, const struct CharacterModelMenuSave *save)
 {
 	int field = CharacterExhaust_Field(menu, menu->row);
-	if (field < EXHAUST_RESET) { CharacterExhaust_Adjust(menu, field, buttons); }
+	const u32 held = GAMEPADS->gamepad[0].buttonsHeldCurrFrame;
+	if (field == EXHAUST_COUNT)
+	{
+		int count = menu->exhausts.count;
+		if (FullScreenMenu_OptionAdjust(&count, buttons, held, 0, VEH_EXHAUST_MAX, 1))
+		{
+			menu->exhausts.count = (uint8_t)count;
+			if (menu->outlet >= count) { menu->outlet = count ? count - 1 : 0; }
+			menu->exhausts.configured = true;
+			menu->message = NULL;
+			VehExhaust_Prepare(&menu->layout, &menu->exhausts);
+		}
+	}
+	else if (field == EXHAUST_OUTLET)
+	{
+		FullScreenMenu_OptionAdjust(&menu->outlet, buttons, held, 0, menu->exhausts.count - 1, 1);
+	}
 	else if (FullScreenMenu_Confirm(buttons))
 	{
+		if (field == EXHAUST_POSITION || field == EXHAUST_ROTATION)
+		{
+			menu->message = NULL;
+			menu->adjustment.active = true;
+			menu->adjustment.original = menu->exhausts.outlets[menu->outlet];
+			menu->adjustment.wasConfigured = menu->exhausts.configured;
+			memset(menu->adjustment.remainder, 0, sizeof(menu->adjustment.remainder));
+			return 1;
+		}
 		if (field == EXHAUST_RESET)
 		{
 			CharacterExhaust_Load(menu, &(struct VehExhaustProfile){0});
@@ -104,17 +171,22 @@ static void CharacterExhaust_DrawRow(const struct CharacterModelMenu *menu, int 
 {
 	const int field = CharacterExhaust_Field(menu, row);
 	static const int labels[] = {
-	    LNG_EXPANDED_CHARACTERS_EXHAUST_COUNT, LNG_EXPANDED_CHARACTERS_EXHAUST_OUTLET, 0, 0, 0,
-	    LNG_EXPANDED_CHARACTERS_EXHAUST_PITCH, LNG_EXPANDED_CHARACTERS_EXHAUST_YAW,
+	    LNG_EXPANDED_CHARACTERS_EXHAUST_COUNT, LNG_EXPANDED_CHARACTERS_EXHAUST_OUTLET,
+	    LNG_EXPANDED_CHARACTERS_EXHAUST_POSITION, LNG_EXPANDED_CHARACTERS_EXHAUST_ROTATION,
 	    LNG_EXPANDED_RESTORE_DEFAULTS, LNG_EXPANDED_CONFIRM};
-	static const char *axes[] = {"X", "Y", "Z"};
-	const char *label = field >= EXHAUST_X && field <= EXHAUST_Z ? axes[field - EXHAUST_X] : LANG_GetString(labels[field]);
-	FullScreenMenu_DrawRowLabel(label, y, ot);
+	FullScreenMenu_DrawRowLabel(LANG_GetString(labels[field]), y, ot);
 	if (field >= EXHAUST_RESET) { return; }
 	const struct VehExhaustOutlet *outlet = &menu->exhausts.outlets[menu->outlet];
-	const int values[] = {menu->exhausts.count, menu->outlet + 1, outlet->x, outlet->y, outlet->z, outlet->pitch, outlet->yaw};
-	char text[16];
-	snprintf(text, sizeof(text), "%d", values[field]);
-	ContentMenu_DrawValue(text, y, ot);
+	char text[48];
+	if (field == EXHAUST_POSITION)
+	{
+		snprintf(text, sizeof(text), "X %d  Y %d  Z %d", outlet->x, outlet->y, outlet->z);
+	}
+	else if (field == EXHAUST_ROTATION)
+	{
+		snprintf(text, sizeof(text), "H %d  V %d", outlet->yaw, outlet->pitch);
+	}
+	else { snprintf(text, sizeof(text), "%d", field == EXHAUST_COUNT ? menu->exhausts.count : menu->outlet + 1); }
+	FullScreenMenu_DrawValueTextColored(text, y, menu->adjustment.active && menu->row == row ? TROPY_LIGHT_BLUE : WHITE, ot);
 }
 #endif

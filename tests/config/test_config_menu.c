@@ -2858,18 +2858,65 @@ static void TestExhaustEditor(void)
 	CTR_TEST_CHECK(menu.layout.count == VEH_EXHAUST_MAX, "the count stops at six");
 	menu.row = EXHAUST_OUTLET;
 	MM_CharacterModels_Update(&menu, &entry, BTN_RIGHT, &save);
-	menu.row = EXHAUST_X;
-	int x = menu.exhausts.outlets[1].x;
-	MM_CharacterModels_Update(&menu, &entry, BTN_LEFT, &save);
-	menu.row = EXHAUST_YAW;
-	MM_CharacterModels_Update(&menu, &entry, BTN_RIGHT, &save);
-	CTR_TEST_CHECK(menu.layout.poses[1].position[0] == x - 1 && menu.layout.poses[1].rotation[0][2] < 0 &&
-	               menu.exhausts.outlets[0].yaw == 0 && !entry.exhausts.configured && s_modelPrepares == prepares,
-	               "adjusting one outlet updates only the draft without reloading the model");
-	struct Instance kart = {0};
+	struct Instance kart = {.scale = {FP_ONE, FP_ONE, FP_ONE}};
+	kart.matrix = (MATRIX){.m = {{FP_ONE, 0, 0}, {0, FP_ONE, 0}, {0, 0, FP_ONE}}};
 	struct Driver driver = {.instSelf = &kart};
 	struct Driver *previous = s_tracker.drivers[MM_CHARACTER_PREVIEW_PLAYER];
 	s_tracker.drivers[MM_CHARACTER_PREVIEW_PLAYER] = &driver;
+	pad->stickRY = 128;
+	menu.row = EXHAUST_POSITION;
+	struct VehExhaustOutlet initial = menu.exhausts.outlets[1];
+	MM_CharacterModels_Update(&menu, &entry, BTN_LEFT, &save);
+	CTR_TEST_CHECK(menu.exhausts.outlets[1].x == initial.x, "coordinates are read-only outside adjustment mode");
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	uint16_t rotation = menu.rotation;
+	CTR_TEST_CHECK(rotation + MM_CHARACTER_SELECT_ANGLE_OFFSET == ANG_PI, "exhaust editing starts directly behind the kart");
+	pad->stickRX = 255;
+	pad->stickRY = 0;
+	MM_CharacterModels_Update(&menu, &entry, BTN_L2, &save);
+	CTR_TEST_CHECK(menu.adjustment.active && menu.row == EXHAUST_POSITION && menu.rotation == rotation &&
+	               menu.exhausts.outlets[1].x == initial.x - 1 && menu.exhausts.outlets[1].y == initial.y + 1 &&
+	               menu.exhausts.outlets[1].z == initial.z + 1, "from behind, right decreases X, up raises Y and L2 moves toward the nose");
+	pad->stickRX = pad->stickRY = 128;
+	MM_CharacterModels_Update(&menu, &entry, BTN_TRIANGLE, &save);
+	CTR_TEST_CHECK(!menu.adjustment.active && !memcmp(&initial, &menu.exhausts.outlets[1], sizeof(initial)),
+	               "back restores just the active field");
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	pad->stickRX = 192;
+	MM_CharacterModels_Update(&menu, &entry, 0, &save);
+	CTR_TEST_CHECK(menu.exhausts.outlets[1].x == initial.x, "a light touch retains fractional motion");
+	MM_CharacterModels_Update(&menu, &entry, 0, &save);
+	CTR_TEST_CHECK(menu.exhausts.outlets[1].x == initial.x - 1, "two half-speed steps move one coordinate");
+	pad->stickRX = 128;
+	MM_CharacterModels_Update(&menu, &entry, BTN_TRIANGLE, &save);
+	kart.matrix = (MATRIX){.m = {{0, 0, FP_ONE}, {0, FP_ONE, 0}, {-FP_ONE, 0, 0}}};
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	MM_CharacterModels_Update(&menu, &entry, BTN_RIGHT | BTN_UP, &save);
+	CTR_TEST_CHECK(menu.exhausts.outlets[1].x == initial.x - 1 && menu.exhausts.outlets[1].y == initial.y + 1 &&
+	               menu.exhausts.outlets[1].z == initial.z, "direction buttons keep the stick's local axes after a quarter turn");
+	MM_CharacterModels_Update(&menu, &entry, BTN_R2, &save);
+	CTR_TEST_CHECK(menu.exhausts.outlets[1].z == initial.z - 1 && menu.exhausts.outlets[1].x == initial.x - 1,
+	               "R2 changes only local Z after turning the preview");
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	MM_CharacterModels_Update(&menu, &entry, BTN_DOWN, &save);
+	CTR_TEST_CHECK(menu.row == EXHAUST_ROTATION, "confirm resumes navigation");
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	MM_CharacterModels_Update(&menu, &entry, BTN_DOWN, &save);
+	MM_CharacterModels_Update(&menu, &entry, BTN_TRIANGLE, &save);
+	CTR_TEST_CHECK(menu.exhausts.outlets[1].pitch == 0 && menu.exhausts.outlets[1].z == initial.z - 1,
+	               "cancelling aim keeps the accepted position");
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	pad->stickRX = 255;
+	pad->stickRY = 0;
+	pad->buttonsHeldCurrFrame = BTN_R1;
+	MM_CharacterModels_Update(&menu, &entry, 0, &save);
+	pad->stickRX = pad->stickRY = 128;
+	pad->buttonsHeldCurrFrame = 0;
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(menu.layout.poses[1].position[0] == initial.x - 1 && menu.layout.poses[1].rotation[0][2] > 0 &&
+	               menu.exhausts.outlets[1].pitch == 1 && menu.rotation != rotation &&
+	               menu.exhausts.outlets[0].yaw == 0 && !entry.exhausts.configured && s_modelPrepares == prepares,
+	               "aiming updates one jet while R1 turns the view without reloading the model");
 	s_previewOutlets = 0;
 	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
 	CTR_TEST_CHECK(s_previewOutlets == VEH_EXHAUST_MAX && (s_tracker.renderFlags & RENDER_FLAG_PARTICLES),

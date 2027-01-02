@@ -188,18 +188,30 @@ base character.
 
 ### Exhausts
 
-Open **Exhausts** in character management or during import review. Use Up and
-Down to select a row and Left and Right to adjust it. Hold a direction to
-repeat. Set **Count** from 0 to 6, then choose an **Outlet**. The title shows
-the selected outlet and total count. The preview emits the same smoke as
-a single-player race from every enabled outlet.
-Rotate the kart with the right stick or L1/R1 (left/right Shift by default)
-to check the alignment from the back and the side.
+Open **Exhausts** in character management or during import review. Use
+Left and Right to set **Count** from 0 to 6 and select an **Outlet**.
+The title shows the selected outlet and total count. All enabled outlets
+emit the same smoke as in a single-player race.
 
-Adjust X, Y, Z, Pitch and Yaw for each outlet. **Confirm** saves the whole
-draft. Back cancels it. **Restore defaults** previews the standard pair
-until you confirm. During import, confirming updates only the staged package.
+Press Cross on **Position** or **Rotation** to enter direct adjustment.
+The highlighted numbers show the current values.
 
+- **Position** uses the rear view as a fixed reference, even when you turn
+  the preview. Left increases X, right decreases X and up increases Y.
+  L2 moves toward the nose (+Z), R2 toward the rear (-Z).
+- **Rotation** aims the jet. Move the stick left or right to adjust the
+  horizontal angle (H) and up or down for the vertical angle (V).
+
+L1/R1 turn the kart even during adjustment. Press Cross again to keep
+the change in the draft or Triangle to undo the current adjustment.
+Outside adjustment mode, the right stick turns the kart. **Confirm** saves
+the whole draft and Back discards it. **Restore defaults** previews the
+standard pair until you confirm. During import, confirming updates only
+the staged package.
+
+On the default keyboard layout, use C to enter or accept, Z to cancel,
+the arrow keys to move or aim, left/right Ctrl for Z and left/right
+Shift to turn the view.
 
 Positions use local kart units from -255 to 255 before scaling. Positive Y
 points up and negative Z points back. Angles range from -180 to 180 degrees.

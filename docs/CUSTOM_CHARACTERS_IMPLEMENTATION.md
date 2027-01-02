@@ -444,7 +444,12 @@ row and model changes. Reopening the page restores the starting angle.
 
 The Exhausts page uses the first assigned racing detail and the model
 candidate fallback. `MM_CharacterExhaust.c` prepares the outlet geometry on
-open and on edits. The preview uses the single-player exhaust emitter,
+open and on edits. The preview opens directly behind the kart. Position
+and aim use this fixed reference after the view turns. Left increases local X
+and yaw, up increases Y and pitch, and L2 increases Z toward the nose. Fractional movement accumulates during
+each adjustment. Rotation input changes local yaw and pitch. Cancelling
+restores the selected outlet and its original override state.
+The preview uses the single-player exhaust emitter,
 restricted to the preview camera. Closing the preview releases its smoke
 and restores the previous particle rendering flag. Reset clears the
 override in the draft. Confirm publishes through the screen's save callback,

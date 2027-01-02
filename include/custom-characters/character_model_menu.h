@@ -29,6 +29,13 @@ struct CharacterModelMenu
 	struct VehExhaustProfile exhausts;
 	struct VehExhaustLayout layout;
 	int outlet;
+	struct
+	{
+		bool active;
+		bool wasConfigured;
+		struct VehExhaustOutlet original;
+		int remainder[3];
+	} adjustment;
 	bool previewWheels;
 	// The animation the preview plays, or -1 for the straight pose.
 	int previewAnimation;
@@ -45,7 +52,7 @@ struct CharacterModelMenuSave
 	void *context;
 };
 
-enum { MM_CHARACTER_PREVIEW_PLAYER = 1 };
+enum { MM_CHARACTER_PREVIEW_PLAYER = 1, MM_CHARACTER_SELECT_ANGLE_OFFSET = 400 };
 int MM_CharacterModels_Open(struct CharacterModelMenu *menu, const struct NativeCharacterMetadata *entry, enum CharacterModelMenuPage page);
 void MM_CharacterModels_Close(struct CharacterModelMenu *menu);
 int MM_CharacterModels_Update(struct CharacterModelMenu *menu, const struct NativeCharacterMetadata *entry,

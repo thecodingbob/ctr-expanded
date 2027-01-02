@@ -85,7 +85,7 @@ int MM_CharacterModels_Open(struct CharacterModelMenu *menu, const struct Native
 	if (page == CHARACTER_MODEL_MENU_EXHAUSTS)
 	{
 		CharacterExhaust_Load(menu, &entry->exhausts);
-		menu->rotation = FP_ONE / 2; // Start on the rear three-quarter view.
+		menu->rotation = ANG_PI - MM_CHARACTER_SELECT_ANGLE_OFFSET;
 		menu->previewBase = CustomCharacter_GetBaseID(entry->base);
 		const char *path = NULL;
 		for (int detail = 0; !path && detail < NATIVE_CHARACTER_RACER_DETAILS; detail++)
@@ -142,7 +142,7 @@ static int CharacterModels_Save(struct CharacterModelMenu *menu, const struct Na
 	return save->model(entry, menu->row, relative, save->context);
 }
 
-static int CharacterModels_RotationStep(const struct GamepadBuffer *pad)
+static int CharacterModels_RotationStep(const struct GamepadBuffer *pad, bool adjusting)
 {
 	enum { STICK_CENTER = 128, MAX_STEP = 64, BUTTON_STEP = 32 };
 	const u32 held = pad->buttonsHeldCurrFrame;
@@ -150,14 +150,21 @@ static int CharacterModels_RotationStep(const struct GamepadBuffer *pad)
 	{
 		return BUTTON_STEP * (((held & BTN_R1) != 0) - ((held & BTN_L1) != 0));
 	}
-	return (pad->stickRX - STICK_CENTER) * MAX_STEP / (STICK_CENTER - 1);
+	return adjusting ? 0 : (pad->stickRX - STICK_CENTER) * MAX_STEP / (STICK_CENTER - 1);
 }
 
 int MM_CharacterModels_Update(struct CharacterModelMenu *menu, const struct NativeCharacterMetadata *entry,
     uint32_t buttons, const struct CharacterModelMenuSave *save)
 {
-	if (entry == NULL || FullScreenMenu_Back(buttons)) { MM_CharacterModels_Close(menu); return 0; }
-	menu->rotation += CharacterModels_RotationStep(&GAMEPADS->gamepad[0]);
+	if (!entry) { MM_CharacterModels_Close(menu); return 0; }
+	const struct GamepadBuffer *pad = &GAMEPADS->gamepad[0];
+	menu->rotation += CharacterModels_RotationStep(pad, menu->adjustment.active);
+	if (menu->adjustment.active)
+	{
+		CharacterExhaust_Adjust(menu, pad, buttons);
+		return 1;
+	}
+	if (FullScreenMenu_Back(buttons)) { MM_CharacterModels_Close(menu); return 0; }
 	struct FullScreenMenu_Scroll scroll = CharacterModels_Scroll(menu);
 	FullScreenMenu_NavTapped(buttons, &scroll, &menu->row, CharacterModels_Rows(menu));
 	menu->firstRow = scroll.offset;
@@ -216,7 +223,8 @@ void MM_CharacterModels_Draw(const struct CharacterModelMenu *menu, const struct
 	RECT window = PreviewPanel_Window();
 	enum { PROMPT_PADDING = 4 };
 	window.h -= data.font_charPixHeight[FONT_SMALL] + PROMPT_PADDING;
-	FullScreenMenu_DrawPrompt(menu->message ? menu->message : LANG_GetString(LNG_EXPANDED_CHARACTERS_ROTATE_HINT), ot);
+	const int hint = menu->page == CHARACTER_MODEL_MENU_EXHAUSTS ? CharacterExhaust_Hint(menu) : LNG_EXPANDED_CHARACTERS_ROTATE_HINT;
+	FullScreenMenu_DrawPrompt(menu->message ? menu->message : LANG_GetString(hint), ot);
 	MM_Characters_DrawPreview(&window, menu->preview, menu->previewWheels, menu->previewAnimation, menu->rotation);
 	const struct FullScreenMenu_Scroll scroll = CharacterModels_Scroll(menu);
 	const struct CharacterModelsDraw view = {menu, entry};
