@@ -634,9 +634,11 @@ static void VehEmitter_EmitExhausts(struct Driver *driver, const struct VehExhau
 	if (!count) { return; }
 	const int retailUp = VehPhysForce_ScaleValue(driver, VEH_EMITTER_EXHAUST_VEL_Y);
 	const int back = VehPhysForce_ScaleValue(driver, VEH_EMITTER_EXHAUST_VEL_Z);
-	struct RngDeadCoedState saved = GAME_TRACKER->deadcoed_struct;
+	struct RngDeadCoedState afterPair = {0};
 	for (int i = 0; i < count; i++)
 	{
+		// Advance normally for the retail pair. Only extra outlets borrow the stream.
+		if (i == VEH_EXHAUST_STANDARD) { afterPair = GAME_TRACKER->deadcoed_struct; }
 		if (outlet != VEH_EXHAUST_ALL && i != outlet) { continue; }
 		SVec3 anchor = VehExhaust_Anchor(layout, i, true);
 		VECTOR pos = ModelAttachment_Offset(&kart->matrix, kart->scale, anchor, FRACTIONAL_BITS_8);
@@ -647,8 +649,7 @@ static void VehEmitter_EmitExhausts(struct Driver *driver, const struct VehExhau
 			Particle_AttachOrigin(particle, anchor);
 		}
 	}
-	// Custom outlet counts must not advance the shared particle stream.
-	if (layout && cameraID < 0) { GAME_TRACKER->deadcoed_struct = saved; }
+	if (count > VEH_EXHAUST_STANDARD && cameraID < 0) { GAME_TRACKER->deadcoed_struct = afterPair; }
 }
 
 void VehEmitter_PreviewExhaust(struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID, int outlet)
