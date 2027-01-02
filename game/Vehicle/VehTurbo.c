@@ -98,6 +98,52 @@ static void VehTurbo_PoseFlame(const struct Driver *driver, struct Instance *fla
 	VEH_TURBO_STORE_TRANSLATION(flame->matrix.t);
 }
 
+static struct Model *VehTurbo_Frame(int animation, int index)
+{
+	int frame = (animation + index * TURBO_SECONDARY_MODEL_FRAME_OFFSET) & TURBO_ANIM_FRAME_MASK;
+	return GAME_TRACKER->modelPtr[STATIC_TURBO_EFFECT + frame];
+}
+
+void VehTurbo_ClearPreview(struct Turbo *preview)
+{
+	VehTurbo_ReleaseFlames(preview, 0);
+	preview->fireAnimIndex = 0;
+}
+
+// Visuals only. Preview instances have no gameplay thread or boost lifetime.
+void VehTurbo_PreviewFlames(struct Turbo *preview, struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID, int outlet)
+{
+	struct GameTracker *game = GAME_TRACKER;
+	const int count = outlet == VEH_EXHAUST_ALL ? VehExhaust_Count(layout) : 1;
+	VehTurbo_ReleaseFlames(preview, count);
+	VehGteSetRotTransMatrix(&driver->instSelf->matrix);
+	for (int i = 0; i < count; i++)
+	{
+		int index = outlet == VEH_EXHAUST_ALL ? i : outlet;
+		struct Model *model = VehTurbo_Frame(preview->fireAnimIndex, index);
+		if (!model)
+		{
+			VehTurbo_ReleaseFlames(preview, i);
+			break;
+		}
+		if (i == preview->flameCount)
+		{
+			struct Instance *inst = INSTANCE_Birth3D(model, VEH_TURBO2_NAME, NULL);
+			if (!inst) { break; }
+			inst->flags |= DEPTH_FADE | DRAW_BILLBOARD;
+			for (int view = 0; view < game->numPlyrCurrGame; view++)
+			{
+				inst->idpp[view].pushBuffer = view == cameraID ? &game->pushBuffer[view] : NULL;
+			}
+			preview->flames[preview->flameCount++] = inst;
+		}
+		struct Instance *flame = preview->flames[i];
+		flame->model = model;
+		VehTurbo_PoseFlame(driver, flame, index, layout, TURBO_FIRE_SIZE_MAX);
+	}
+	preview->fireAnimIndex = (preview->fireAnimIndex + 1) & TURBO_ANIM_FRAME_MASK;
+}
+
 static void VehTurbo_UpdateFlames(struct Thread *thread)
 {
 	struct Turbo *turbo = thread->object;
@@ -122,8 +168,7 @@ static void VehTurbo_UpdateFlames(struct Thread *thread)
 		if (!count || turbo->fireVisibilityCooldown) { flame->flags |= HIDE_MODEL; }
 		else { flame->flags &= ~HIDE_MODEL; }
 		if (count) { VehTurbo_PoseFlame(turbo->driver, flame, i, layout, size); }
-		int frame = (turbo->fireAnimIndex + i * TURBO_SECONDARY_MODEL_FRAME_OFFSET) & TURBO_ANIM_FRAME_MASK;
-		flame->model = GAME_TRACKER->modelPtr[STATIC_TURBO_EFFECT + frame];
+		flame->model = VehTurbo_Frame(turbo->fireAnimIndex, i);
 	}
 }
 

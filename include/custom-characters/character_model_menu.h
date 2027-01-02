@@ -15,6 +15,14 @@ enum CharacterModelMenuPage
 	CHARACTER_MODEL_MENU_EXHAUSTS,
 };
 
+enum CharacterExhaustPreview
+{
+	EXHAUST_PREVIEW_BOTH,
+	EXHAUST_PREVIEW_SMOKE,
+	EXHAUST_PREVIEW_FLAME,
+	EXHAUST_PREVIEW_COUNT,
+};
+
 struct CharacterModelMenu
 {
 	struct NativeCharacterModels *models;
@@ -29,6 +37,7 @@ struct CharacterModelMenu
 	struct VehExhaustProfile exhausts;
 	struct VehExhaustLayout layout;
 	int outlet;
+	enum CharacterExhaustPreview exhaustPreview;
 	struct
 	{
 		bool active;

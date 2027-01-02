@@ -934,6 +934,8 @@ void VehFire_Audio(struct Driver *driver, int speed_cap);
 void VehFire_Increment(struct Driver *driver, int reserves, u32 type, int fireLevel);
 void VehFire_SetLevel(struct Driver *driver, struct Turbo *turbo, int fireLevel);
 void VehFire_SetReserves(struct Driver *driver, int reserves);
+void VehTurbo_PreviewFlames(struct Turbo *preview, struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID, int outlet);
+void VehTurbo_ClearPreview(struct Turbo *preview);
 void VehTurbo_ProcessBucket(struct Thread *turboThread);
 void VehTurbo_ThTick(struct Thread *t);
 void VehTurbo_ThDestroy(struct Thread *t);

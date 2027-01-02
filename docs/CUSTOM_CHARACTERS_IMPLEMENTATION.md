@@ -456,7 +456,10 @@ places smoke at the same kart-local offset from the flame for every outlet
 acceleration, mirrored in the preview because its Y axis points down.
 The preview uses the single-player exhaust emitter,
 restricted to the preview camera. The list emits all outlets and each
-submenu emits only its selected outlet. Closing the preview releases its smoke
+submenu emits only its selected outlet. Square cycles both effects, smoke only
+and flame only. The preview uses the race flame pose and model sequence at
+maximum size with no turbo thread. Leaving flame mode releases the instances.
+Closing the preview releases its smoke
 and restores the previous particle rendering flag. List changes and reset
 save immediately. Position and rotation save on field confirmation.
 A failed field save keeps the adjustment open for retry or cancellation.

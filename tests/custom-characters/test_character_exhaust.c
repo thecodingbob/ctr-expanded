@@ -11,18 +11,25 @@ struct sData sdata_static;
 
 static struct GameTracker tracker;
 static struct Instance flames[VEH_EXHAUST_MAX];
+static struct
+{
+	struct Instance inst;
+	struct InstDrawPerPlayer views[2];
+} previewInstances[VEH_EXHAUST_MAX];
+static bool previewing;
 static int allocated, capacity, shared, sounds, shocks;
 
 struct Instance *INSTANCE_Birth3D(struct Model *model, const char *name, struct Thread *thread)
 {
 	(void)model; (void)name; (void)thread;
 	if (allocated >= capacity) { return NULL; }
+	if (previewing) { return &previewInstances[allocated++].inst; }
 	return &flames[allocated++];
 }
 
 void INSTANCE_Death(struct Instance *inst)
 {
-	CTR_TEST_CHECK(allocated > 0 && inst == &flames[allocated - 1], "each admitted flame is released once in reverse order");
+	CTR_TEST_CHECK(allocated > 0 && inst == (previewing ? &previewInstances[allocated - 1].inst : &flames[allocated - 1]), "each admitted flame is released once in reverse order");
 	allocated--;
 }
 
@@ -217,5 +224,22 @@ int main(void)
 	CTR_TEST_CHECK(allocated == 1 && !(flames[0].flags & HIDE_MODEL), "one visible outlet reuses the owner");
 	VehTurbo_ThDestroy(&thread);
 	CTR_TEST_CHECK(!allocated, "no flames survive teardown");
+	static struct Model frames[TURBO_ANIM_FRAME_COUNT];
+	for (int i = 0; i < TURBO_ANIM_FRAME_COUNT; i++) { tracker.modelPtr[STATIC_TURBO_EFFECT + i] = &frames[i]; }
+	previewing = true;
+	tracker.numPlyrCurrGame = 2;
+	struct Turbo preview = {0};
+	int oldSounds = sounds, oldShocks = shocks;
+	VehTurbo_PreviewFlames(&preview, &driver, NULL, 1, VEH_EXHAUST_ALL);
+	CTR_TEST_CHECK(allocated == 2 && preview.flames[0]->model == frames && preview.flames[1]->model == &frames[3],
+	               "preview uses the staggered race frames");
+	CTR_TEST_CHECK(!previewInstances[0].views[0].pushBuffer && previewInstances[0].views[1].pushBuffer == &tracker.pushBuffer[1],
+	               "flames stay inside the preview viewport");
+	VehExhaust_Prepare(&cache->exhausts, &profile);
+	VehTurbo_PreviewFlames(&preview, &driver, &cache->exhausts, 1, 1);
+	CTR_TEST_CHECK(allocated == 1 && preview.flames[0]->model == &frames[4] && preview.flames[0]->matrix.t[0] == 80 &&
+	               preview.flames[0]->matrix.m[1][2] == -FP_ONE, "isolated outlet keeps its index, pose and animation phase");
+	VehTurbo_ClearPreview(&preview);
+	CTR_TEST_CHECK(!allocated && sounds == oldSounds && shocks == oldShocks, "preview releases flames without audio or rumble");
 	return CtrTest_Summary();
 }

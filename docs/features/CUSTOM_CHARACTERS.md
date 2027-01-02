@@ -189,7 +189,11 @@ base character.
 ### Exhausts
 
 Open **Exhausts** in character management or during import review.
-The list previews all outlets. Open a numbered outlet to isolate its smoke.
+The list previews all outlets. Open a numbered outlet to isolate its effects.
+Press Square to cycle through **Both**, **Smoke** and **Fire**, including
+while adjusting position or rotation. The bottom hint lists all three modes.
+The preview starts with both effects and plays the turbo flame animation
+without boost audio or vibration.
 **Add** opens a new outlet and disappears at six. **Duplicate** copies both
 position and rotation and opens the copy. It is available below five outlets.
 **Delete** returns to the list. Deleting the last outlet turns exhausts off.

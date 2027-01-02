@@ -603,7 +603,19 @@ struct Model *LOAD_GetCharacterModelCandidate(int baseID, const char *path, cons
 int NativeCharacterModel_AnimationCount(const char *path) { (void)path; return 0; }
 void LOAD_ReleaseCharacterModelCandidate(void) {}
 void MM_Characters_ClosePreview(void) {}
-static int s_previewOutlets, s_previewOutlet;
+static int s_previewOutlets, s_previewOutlet, s_previewFlames, s_previewFlame;
+void VehTurbo_ClearPreview(struct Turbo *preview)
+{
+	(void)preview;
+	s_previewFlames = 0;
+}
+void VehTurbo_PreviewFlames(struct Turbo *preview, struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID, int outlet)
+{
+	(void)preview;
+	CTR_TEST_CHECK(cameraID == MM_CHARACTER_PREVIEW_PLAYER && driver == s_tracker.drivers[cameraID], "flames target the preview");
+	s_previewFlame = outlet;
+	s_previewFlames = outlet == VEH_EXHAUST_ALL ? VehExhaust_Count(layout) : 1;
+}
 void VehEmitter_PreviewExhaust(struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID, int outlet)
 {
 	CTR_TEST_CHECK(cameraID == MM_CHARACTER_PREVIEW_PLAYER && driver == s_tracker.drivers[cameraID], "smoke targets only the model preview");
@@ -2910,7 +2922,7 @@ static void TestExhaustEditor(void)
 	CTR_TEST_CHECK(CharacterModels_Rows(&menu) == VEH_EXHAUST_MAX + 1 && s_characterFixture.exhausts.count == VEH_EXHAUST_MAX,
 	               "six outlets leave only reset below the list");
 	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
-	CTR_TEST_CHECK(s_previewOutlets == VEH_EXHAUST_MAX, "list shows every outlet");
+	CTR_TEST_CHECK(s_previewOutlets == VEH_EXHAUST_MAX && s_previewFlames == VEH_EXHAUST_MAX, "list starts with both effects");
 	menu.row = 1;
 	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
 	CTR_TEST_CHECK(s_previewOutlets == 0, "opening an outlet clears all previous smoke");
@@ -2921,7 +2933,17 @@ static void TestExhaustEditor(void)
 	CTR_TEST_CHECK(menu.exhausts.outlets[1].x == initial.x, "coordinates are read-only outside adjustment mode");
 	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
 	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
-	CTR_TEST_CHECK(s_previewOutlet == 1 && s_previewOutlets == 1, "position isolates the second outlet");
+	CTR_TEST_CHECK(s_previewOutlet == 1 && s_previewOutlets == 1 && s_previewFlame == 1 && s_previewFlames == 1,
+	               "position isolates both effects for the second outlet");
+	MM_CharacterModels_Update(&menu, &entry, BTN_SQUARE, &save);
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlets == 1 && !s_previewFlames && menu.adjustment.active, "Square selects smoke while adjusting");
+	MM_CharacterModels_Update(&menu, &entry, BTN_SQUARE, &save);
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(!s_previewOutlets && s_previewFlames == 1 && s_previewFlame == 1, "flame mode clears old smoke");
+	MM_CharacterModels_Update(&menu, &entry, BTN_SQUARE, &save);
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlets == 1 && s_previewFlames == 1 && menu.adjustment.active, "Square cycles back to both");
 	uint16_t rotation = menu.rotation;
 	CTR_TEST_CHECK(rotation + MM_CHARACTER_SELECT_ANGLE_OFFSET == ANG_PI, "exhaust editing starts directly behind the kart");
 	pad->stickRX = 255;
