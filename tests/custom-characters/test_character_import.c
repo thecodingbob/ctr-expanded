@@ -305,9 +305,16 @@ static void CharacterImportTest_CharacterResources(const char *root)
 	CTR_TEST_CHECK(clip.size == PATCH_DISC_RAW_BYTES && NativeXaVoice_ReadTiming(clip.bytes, &timing) &&
 	               timing.ready == 3 && clip.bytes[24] == 24, "import reads CdReady past EOF without copying later channel audio");
 	free(clip.bytes);
+	firstSector[16] = firstSector[20] = 2;
+	xnf[74] = 3;
+	CtrTest_WriteFile(disc, image, sizeof(image));
+	clip = CharacterResource_ReadXA(disc, xnf, sizeof(xnf), 0, &cancel);
+	CTR_TEST_CHECK(clip.size == PATCH_DISC_RAW_BYTES && NativeXaVoice_ReadTiming(clip.bytes, &timing) &&
+	               timing.first == 2 && clip.bytes[24] == 26, "EOF on the same channel in another file does not end this voice");
+	free(clip.bytes);
+	firstSector[16] = firstSector[20] = 1;
 	firstSector[18] = firstSector[22] = 0x64;
 	CtrTest_WriteFile(disc, image, sizeof(image));
-	xnf[74] = 3;
 	CTR_TEST_CHECK(NativeXA_TrackEntry(xnf, 75, 2, 0) == NULL && NativeXA_TrackEntry(xnf, sizeof(xnf), 2, 1) == NULL,
 	               "runtime and importer reject truncated and out-of-range XNF entries");
 	struct NativeXATable table;

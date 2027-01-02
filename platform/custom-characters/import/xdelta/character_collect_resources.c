@@ -194,12 +194,6 @@ static struct CharacterResourceXA CharacterResource_ReadXA(const char *image, co
 		enum NativeXaVoiceAction action = NativeXaVoice_Observe(&voice, i, sector + 16, entry[0]);
 		if (action == XA_VOICE_STOP) { break; }
 		if (action == XA_VOICE_SKIP) { continue; }
-		if (!result.size)
-		{
-			if (i >= limit) { break; }
-			voice.timing.first = i;
-		}
-		if (sector[16] != 1 || (sector[19] & 0x30) != 0) { ok = false; break; }
 		/* Disc position is not audio content. Canonicalize the MSF timestamp. */
 		memset(sector + 12, 0, 3);
 		memcpy(result.bytes + result.size, sector, sizeof(sector));

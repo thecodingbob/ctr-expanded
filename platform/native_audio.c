@@ -1744,16 +1744,6 @@ internal int NativeAudio_GetXASectorLayout(int byteCount, int *sectorSizeOut, in
 	return *totalSectorsOut > 0;
 }
 
-internal int NativeAudio_IsXAAudioSector(const u8 *sector, int sectorBase, int channelFilter)
-{
-	const u8 *header = &sector[sectorBase];
-	int subMode = header[2];
-	int coding = header[3];
-	int bpsBits = (coding >> 4) & 0x03;
-
-	return ((subMode & 0x04) != 0) && (header[0] == 1) && (header[1] == channelFilter) && (bpsBits == 0);
-}
-
 internal int NativeAudio_DecodeXA28Nibbles(const u8 *sector, int frameOff, int block, int nibble, int channel, struct NativeAudioXaDecodeState *state,
                                            struct NativeAudioPcmBuffer *out)
 {
@@ -2032,7 +2022,7 @@ internal int NativeAudio_OpenCharacterFile(const char *path, struct NativeAudioX
 	source->kind = NATIVE_AUDIO_XA_SOURCE_HOST_FILE;
 	u8 sector[XA_FULL_SECTOR_SIZE];
 	if (!NativeAudio_XaSourceReadSectors(source, 0, 1, sector) ||
-	    !NativeAudio_IsXAAudioSector(sector, source->sectorBase, sector[source->sectorBase + 1]))
+	    !NativeXA_IsAudioSector(sector + source->sectorBase, sector[source->sectorBase + 1]))
 	{
 		NativeAudio_XaSourceClose(source);
 		return 0;
@@ -2180,23 +2170,18 @@ internal int NativeAudio_PrepareXAStream(struct NativeAudioXaSource *src, int ch
 		}
 		const u8 *sectorBuf = src->resident ? src->resident + (size_t)sector * src->sectorSize :
 		                                     block + (size_t)blockIndex * src->sectorSize;
+		const u8 *header = sectorBuf + src->sectorBase;
 		if (src->interleavedVoice)
 		{
-			enum NativeXaVoiceAction action = NativeXaVoice_Observe(&voice, sector, sectorBuf + src->sectorBase, channelFilter);
+			enum NativeXaVoiceAction action = NativeXaVoice_Observe(&voice, sector, header, channelFilter);
 			if (action == XA_VOICE_STOP) { break; }
 			if (action == XA_VOICE_SKIP) { continue; }
 		}
-		if (!NativeAudio_IsXAAudioSector(sectorBuf, src->sectorBase, channelFilter))
+		else if (!NativeXA_IsAudioSector(header, channelFilter))
 		{
 			continue;
 		}
 
-		const u8 *header = &sectorBuf[src->sectorBase];
-		if (src->interleavedVoice && !audioSectors)
-		{
-			if (sector >= maxSectors) { break; }
-			voice.timing.first = sector;
-		}
 		sampleRate = (((header[3] >> 2) & 0x03) == 0) ? XA_SAMPLE_RATE_37800 : XA_SAMPLE_RATE_18900;
 		numChannels = ((header[3] & 0x03) != 0) ? 2 : 1;
 

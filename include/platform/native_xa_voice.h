@@ -13,6 +13,8 @@ enum
 	                       XA_VOICE_FRAMES_PER_SECTOR,
 	// Longest XA interleave at double speed (4-bit mono, 18.9 kHz).
 	XA_VOICE_INTERLEAVE = 32,
+	XA_AUDIO_FILE = 1,
+	XA_BITS_PER_SAMPLE_MASK = 0x30,
 	XA_VOICE_AUDIO = 4,
 	XA_VOICE_EOF = 0x80
 };
@@ -27,6 +29,7 @@ struct NativeXaVoiceTiming
 struct NativeXaVoiceScan
 {
 	struct NativeXaVoiceTiming timing;
+	bool started;
 	bool channelEnded;
 };
 
@@ -35,6 +38,12 @@ enum NativeXaVoiceAction { XA_VOICE_SKIP, XA_VOICE_COPY, XA_VOICE_STOP };
 static inline int NativeXaVoice_ScanLimit(int limit)
 {
 	return limit + XA_VOICE_INTERLEAVE + XA_VOICE_FADE_SECTORS;
+}
+
+static inline bool NativeXA_IsAudioSector(const unsigned char *header, int channel)
+{
+	return header[0] == XA_AUDIO_FILE && header[1] == channel && (header[2] & XA_VOICE_AUDIO) &&
+	       !(header[3] & XA_BITS_PER_SAMPLE_MASK);
 }
 
 // CdReady only sees data sectors. With no marker in a full interleave,
@@ -52,7 +61,13 @@ static inline enum NativeXaVoiceAction NativeXaVoice_Observe(struct NativeXaVoic
 	// EOF ends the selected audio channel. The drive can still deliver CdReady.
 	if (scan->channelEnded) { return timing->ready ? XA_VOICE_STOP : XA_VOICE_SKIP; }
 	if (timing->ready && sector >= timing->ready + XA_VOICE_FADE_SECTORS) { return XA_VOICE_STOP; }
-	if (header[1] != channel || !(mode & XA_VOICE_AUDIO)) { return XA_VOICE_SKIP; }
+	if (!NativeXA_IsAudioSector(header, channel)) { return XA_VOICE_SKIP; }
+	if (!scan->started)
+	{
+		if (sector >= timing->limit) { return XA_VOICE_STOP; }
+		timing->first = sector;
+		scan->started = true;
+	}
 	scan->channelEnded = (mode & XA_VOICE_EOF) != 0;
 	return XA_VOICE_COPY;
 }

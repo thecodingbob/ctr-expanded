@@ -151,8 +151,13 @@ static void TestVoiceTiming(const char *path)
 {
 	CTR_TEST_SECTION("XA data callbacks and SPU half buffers");
 	enum { LIMIT = 65, FIRST = 14, READY = 79, COUNT = 128, STEP = CDSYS_SPU_DECODED_HALF_SAMPLES };
-	struct NativeXaVoiceScan voice = {.timing = {.limit = LIMIT, .first = FIRST}};
-	const u8 data[] = {1, 0, 0}, audio[] = {1, FIRST, 0x64};
+	struct NativeXaVoiceScan voice = {.timing.limit = LIMIT};
+	const u8 data[] = {1, 0, 0, 0}, audio[] = {1, FIRST, 0x64, 0};
+	const u8 foreign[] = {2, FIRST, 0xe4, 0}, unsupported[] = {1, FIRST, 0xe4, 0x10};
+	CTR_TEST_CHECK(NativeXaVoice_Observe(&voice, 0, foreign, FIRST) == XA_VOICE_SKIP &&
+	               NativeXaVoice_Observe(&voice, 1, unsupported, FIRST) == XA_VOICE_SKIP &&
+	               NativeXaVoice_Observe(&voice, FIRST, audio, FIRST) == XA_VOICE_COPY && voice.timing.first == FIRST,
+	               "an unrelated or unsupported EOF cannot start or close the selected voice");
 	NativeXaVoice_Observe(&voice, LIMIT, data, FIRST);
 	NativeXaVoice_Observe(&voice, LIMIT + 1, audio, FIRST);
 	CTR_TEST_CHECK_EQ(voice.timing.ready, 0, "data at the limit and later XA audio do not trigger CdReady");
