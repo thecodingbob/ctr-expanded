@@ -12,7 +12,7 @@ int CseqMusic_Start(u16 songID, s32 deltaBPM, struct SongSet *songSet, int songS
 	{
 		return started;
 	}
-	if (songID == CSEQ_SONG_LEVEL && NativeMusicXa_Control(MUSIC_XA_START, deltaBPM)) { return 1; }
+	if (songID == CSEQ_SONG_LEVEL && NativeMusicXa_Control(boolLoopAtEnd ? MUSIC_XA_START : MUSIC_XA_START_ONCE, deltaBPM)) { return 1; }
 	if (GAME_CSEQ_HEADER == 0)
 	{
 		return started;

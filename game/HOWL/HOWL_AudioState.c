@@ -4,6 +4,10 @@
 #include <platform/music/xa/native_music_xa.h>
 
 static bool Music_PlayResult(unsigned index);
+static bool Music_PlayRaceCue(enum MusicEvent event);
+static unsigned Music_NextRaceIntro(void);
+static bool Music_IsRaceJingle(void);
+static void Music_EndRaceJingle(void);
 static void Music_AdjustMask(unsigned song, int tempo);
 
 void Audio_SetState(u32 state)
@@ -15,6 +19,8 @@ void Audio_SetState(u32 state)
 	int hubMask;
 
 	XA_type = CDSYS_XA_TYPE_MUSIC;
+
+	if (state != AUDIO_RACE_INTRO && state != AUDIO_FINAL_LAP) { Music_EndRaceJingle(); }
 
 	switch (state)
 	{
@@ -48,9 +54,12 @@ void Audio_SetState(u32 state)
 		}
 		break;
 	case AUDIO_RACE_INTRO:
-		XA_index = sdata->desiredXA_RaceIntroIndex;
-		sdata->desiredXA_RaceIntroIndex += 1;
-		sdata->desiredXA_RaceIntroIndex &= 3;
+		if (Music_PlayRaceCue(MUSIC_EVENT_START_RACE))
+		{
+			CDSYS_XAPlayTiming(MUSIC_XA_START_RACE);
+			break;
+		}
+		XA_index = Music_NextRaceIntro();
 		goto PLAY_XA;
 
 	case AUDIO_TRAFFIC:
@@ -82,10 +91,13 @@ void Audio_SetState(u32 state)
 	case AUDIO_FINAL_LAP:
 		sdata->boolNeedXASeek = 0;
 
+		if (Music_PlayRaceCue(MUSIC_EVENT_FINAL_LAP_JINGLE))
+		{
+			CDSYS_XAPlayTiming(MUSIC_XA_FINAL_LAP);
+			break;
+		}
 		Music_LowerVolume();
-
-		// MUSIC_LAST_LAP
-		XA_index = 6;
+		XA_index = MUSIC_XA_FINAL_LAP;
 
 		goto PLAY_XA;
 	case AUDIO_POST_LAST_LAP:
@@ -344,7 +356,7 @@ void Audio_Update1(void)
 			if (2000 < d->distanceToFinish_curr)
 			{
 				// (FINAL LAP! music)
-				CDSYS_XASeek(1, 0, 6);
+				CDSYS_XASeek(1, CDSYS_XA_TYPE_MUSIC, MUSIC_XA_FINAL_LAP);
 			}
 
 			// dont need to XASeek
@@ -364,7 +376,7 @@ void Audio_Update1(void)
 		maskTempo = 0;
 
 		// if XA has been playing more than a second
-		if (0xe1 < sdata->XA_CurrOffset)
+		if (!Music_IsRaceJingle() && 0xe1 < sdata->XA_CurrOffset)
 		{
 			Music_RaiseVolume();
 

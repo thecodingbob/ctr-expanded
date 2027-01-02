@@ -40,6 +40,7 @@ void CDSYS_SpuGetMaxSampleAtOffset(int xaCurrOffset);
 int CDSYS_XAGetNumTracks(int categoryID);
 int CDSYS_XAGetTrackLength(int categoryID, int xaID);
 int CDSYS_XAPlay(int categoryID, int xaID);
+void CDSYS_XAPlayTiming(int xaID);
 int CDSYS_XAPlayLocalized(int categoryID, int xaID);
 void CDSYS_XAPauseRequest(void);
 void CDSYS_XAPauseForce(void);

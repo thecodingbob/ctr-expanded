@@ -123,12 +123,34 @@ static bool Music_PlayEvent(enum MusicEvent event)
 	return true;
 }
 
+static bool Music_IsRaceJingle(void)
+{
+	return s_musicEvent == MUSIC_EVENT_START_RACE || s_musicEvent == MUSIC_EVENT_FINAL_LAP_JINGLE;
+}
+
+static bool Music_PlayRaceCue(enum MusicEvent event)
+{
+	if (!Music_PlayEvent(event)) { return false; }
+	Music_Adjust(CSEQ_SONG_LEVEL, 0, NULL, 0);
+	return true;
+}
+
+static unsigned Music_NextRaceIntro(void)
+{
+	unsigned index = sdata->desiredXA_RaceIntroIndex;
+	sdata->desiredXA_RaceIntroIndex = (index + 1) % MUSIC_XA_START_RACE_COUNT;
+	return index;
+}
+
+static void Music_EndRaceJingle(void)
+{
+	if (Music_IsRaceJingle()) { Music_ChangeInPlace(MUSIC_RESTORE, NULL); }
+}
+
 static bool Music_PlayResult(unsigned index)
 {
 	if (index != MUSIC_XA_VICTORY && index != MUSIC_XA_DEFEAT) { return false; }
-	if (!Music_PlayEvent(index == MUSIC_XA_VICTORY ? MUSIC_EVENT_VICTORY : MUSIC_EVENT_DEFEAT)) { return false; }
-	Music_Adjust(CSEQ_SONG_LEVEL, 0, NULL, 0);
-	return true;
+	return Music_PlayRaceCue(index == MUSIC_XA_VICTORY ? MUSIC_EVENT_VICTORY : MUSIC_EVENT_DEFEAT);
 }
 
 static int Music_FinalLapTempo(int tempo)
@@ -146,7 +168,7 @@ static int Music_FinalLapTempo(int tempo)
 
 static void Music_AdjustMask(unsigned song, int tempo)
 {
-	if (s_musicEvent == MUSIC_EVENT_VICTORY || s_musicEvent == MUSIC_EVENT_DEFEAT) { return; }
+	if (Music_IsRaceJingle() || s_musicEvent == MUSIC_EVENT_VICTORY || s_musicEvent == MUSIC_EVENT_DEFEAT) { return; }
 	enum MusicEvent event = song == CSEQ_SONG_AKU ? MUSIC_EVENT_AKU :
 	    song == CSEQ_SONG_UKA ? MUSIC_EVENT_UKA : MUSIC_EVENT_NONE;
 	if (event != s_musicEvent && !s_temporaryMusic)
@@ -357,9 +379,9 @@ void MusicCheckpoint_Restore(const struct MusicCheckpoint *state)
 		return;
 	}
 	Music_Activate(p);
-	if (!p->sequence) { NativeMusicXa_Control(MUSIC_XA_START, sdata->cseqTempo); }
+	s_musicEvent = state->event;
+	if (!p->sequence) { NativeMusicXa_Control(Music_IsRaceJingle() ? MUSIC_XA_START_ONCE : MUSIC_XA_START, sdata->cseqTempo); }
 	else if (!state->songBytes) { s_levelSequence = NULL; }
 	s_temporaryMusic = state->temporary;
-	s_musicEvent = state->event;
 	s_musicOverride = (struct MusicSelection){.song = state->previousSong, .bank = state->previousBank};
 }

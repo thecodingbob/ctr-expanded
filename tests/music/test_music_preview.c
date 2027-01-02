@@ -300,6 +300,23 @@ int main(void)
 	               "restore race selection without redrawing");
 	s_choice = NULL;
 	CTR_TEST_CHECK(!Music_PlayResult(MUSIC_XA_DEFEAT) && s_activeMusic == &first, "unassigned result keeps retail XA");
+	CTR_TEST_CHECK(!Music_PlayRaceCue(MUSIC_EVENT_START_RACE) && s_activeMusic == &first, "unassigned intro keeps retail rotation");
+	sdata->desiredXA_RaceIntroIndex = MUSIC_XA_START_RACE;
+	for (unsigned i = 0; i <= MUSIC_XA_START_RACE_COUNT; i++)
+	{
+		CTR_TEST_CHECK(Music_NextRaceIntro() == i % MUSIC_XA_START_RACE_COUNT, "retail intro rotation wraps");
+	}
+	for (enum MusicEvent cue = MUSIC_EVENT_START_RACE; cue <= MUSIC_EVENT_FINAL_LAP_JINGLE; cue++)
+	{
+		s_choice = &next;
+		resumes = s_resumed;
+		CTR_TEST_CHECK(Music_PlayRaceCue(cue) && s_target.event == cue, "assigned race jingle");
+		Music_AdjustMask(CSEQ_SONG_LEVEL, 20);
+		CTR_TEST_CHECK(s_musicEvent == cue && s_activeMusic == &next, "mask update preserves jingle");
+		s_choice = &first;
+		Music_EndRaceJingle();
+		CTR_TEST_CHECK(!s_musicEvent && s_activeMusic == &first && s_resumed == resumes + 1, "resume race selection after jingle");
+	}
 	s_choice = &next;
 	CTR_TEST_CHECK(!Music_PlayResult(0x43) && s_activeMusic == &first, "keep Tropy voice");
 	CTR_TEST_CHECK(Music_PlayResult(MUSIC_XA_VICTORY) && s_target.event == MUSIC_EVENT_VICTORY, "victory cue");

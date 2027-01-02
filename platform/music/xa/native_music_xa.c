@@ -5,6 +5,7 @@
 #include <platform/music/xa/native_track_xa.h>
 
 static NativeMusicXaResolver s_musicResolver;
+static uint64_t s_oneShotFrames;
 
 void NativeMusicXa_SetResolver(NativeMusicXaResolver resolver)
 {
@@ -324,7 +325,17 @@ bool NativeMusicXa_Control(enum NativeMusicXaCommand command, int value)
 	{
 		switch (command)
 		{
+		case MUSIC_XA_START_ONCE:
 		case MUSIC_XA_START:
+			s_oneShotFrames = 0;
+			if (command == MUSIC_XA_START_ONCE)
+			{
+				struct MusicStreamInfo info = {.frames = (uint64_t)s_musicCount[0] * MUSIC_XA_FRAMES,
+				    .rate = XA_SAMPLE_RATE_37800, .loop = s_xaLoop};
+				if (s_recording) { MusicStream_GetInfo(s_recording, &info); }
+				uint64_t length = info.loop.end ? info.loop.end - info.loop.start : info.frames;
+				s_oneShotFrames = length * NATIVE_AUDIO_SAMPLE_RATE / info.rate;
+			}
 			if (s_recording) { MusicStream_Start(s_recording); }
 			music->fadeStep = 0;
 			music->active = true;
@@ -398,6 +409,7 @@ internal void NativeMusicXa_Mix(int *left, int *right, int fade)
 		frame = music->phase / NATIVE_AUDIO_SAMPLE_RATE;
 		music->phase += XA_SAMPLE_RATE_37800;
 	}
+	if (s_oneShotFrames && !--s_oneShotFrames) { music->active = false; }
 	int gain = music->volume * music->master / 2;
 	gain = gain * fade / NATIVE_AUDIO_SPU_FADE_FRAMES;
 	*left += NativeAudio_ApplyVolume(music->samples[frame * 2] * music->trim / MUSIC_GAIN_UNITY, gain, s_audio.masterVolumeLeft);

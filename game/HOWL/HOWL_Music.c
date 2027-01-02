@@ -476,7 +476,7 @@ void Music_Adjust(u32 songID, int newTempo, struct SongSet *set, u32 songSetActi
 	// if new SongID
 	if (sdata->cseqHighestIndex != songID)
 	{
-		if (CseqMusic_Start(songID, newTempo, set, songSetActiveBits, 1))
+		if (CseqMusic_Start(songID, newTempo, set, songSetActiveBits, !Music_IsRaceJingle()))
 		{
 			sdata->cseqBoolPlay = true;
 			sdata->cseqHighestIndex = songID;

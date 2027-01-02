@@ -543,24 +543,26 @@ static void TestRaceResults(void)
 	CtrTestScratch_Open(root, sizeof(root), "music-results", "ENG.XNF");
 	struct MusicInputs inputs = {0};
 	SDL_snprintf(inputs.xnf, sizeof(inputs.xnf), "%s/ENG.XNF", root);
-	enum { HEADER = 68, TRACKS = MUSIC_XA_DEFEAT + 1 };
+	enum { HEADER = 68, TRACKS = MUSIC_XA_FINAL_LAP + 1 };
 	unsigned char xnf[HEADER + TRACKS * 4] = "XINF";
 	xnf[4] = 102;
 	xnf[8] = NATIVE_XA_CATEGORIES;
 	xnf[16] = xnf[44] = TRACKS;
 	for (unsigned i = 0; i < TRACKS; i++) { xnf[HEADER + i * 4 + 2] = 3; }
 	struct MusicCatalog catalog = {0};
-	if (!SDL_SaveFile(inputs.xnf, xnf, sizeof(xnf)) || !LoadInputs(&catalog, NULL, &inputs) || catalog.count != 2)
+	static const unsigned indices[] = {MUSIC_XA_VICTORY, MUSIC_XA_DEFEAT, MUSIC_XA_START_RACE, MUSIC_XA_FINAL_LAP};
+	static const char *const names[] = {"Victory", "Defeat", "Start Race", "Final Lap Jingle"};
+	if (!SDL_SaveFile(inputs.xnf, xnf, sizeof(xnf)) || !LoadInputs(&catalog, NULL, &inputs) || catalog.count != SDL_arraysize(indices))
 	{
 		CtrTest_Bail("retail XA results");
 	}
-	for (unsigned i = 0; i < 2; i++)
+	for (unsigned i = 0; i < SDL_arraysize(indices); i++)
 	{
 		const struct MusicEntry *song = &catalog.songs[i];
 		const struct MusicSource *source = song->sources;
 		CTR_TEST_CHECK(song->format == MUSIC_XA && song->category == MUSIC_SCENE && !song->bankId &&
-		               source->origin == MUSIC_DISC && source->song == (i ? MUSIC_XA_DEFEAT : MUSIC_XA_VICTORY) &&
-		               !strcmp(source->name, i ? "Defeat" : "Victory"), "retail result name and XA index");
+		               source->origin == MUSIC_DISC && source->song == indices[i] &&
+		               !strcmp(source->name, names[i]), "retail result name and XA index");
 	}
 	CTR_TEST_CHECK(SDL_SaveFile(inputs.xnf, xnf, HEADER) && LoadInputs(&catalog, NULL, &inputs) &&
 	               !catalog.count, "truncated XNF contributes no recordings");
