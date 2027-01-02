@@ -407,25 +407,7 @@ void CDSYS_SpuDisableIRQ()
 	sdata->XA_MaxSampleVal = 0;
 }
 
-internal s32 CDSYS_NativeGetXAFadeAmount(s32 fadeSteps)
-{
-	if (fadeSteps <= 0)
-	{
-		fadeSteps = 1;
-	}
-
-	if (sdata->XA_VolumeDeduct <= 0)
-	{
-		return sdata->XA_VolumeBitshift;
-	}
-
-	if (fadeSteps >= (sdata->XA_VolumeBitshift + sdata->XA_VolumeDeduct - 1) / sdata->XA_VolumeDeduct)
-	{
-		return sdata->XA_VolumeBitshift;
-	}
-
-	return sdata->XA_VolumeDeduct * fadeSteps;
-}
+#include "CDSYS_XAFade.c"
 
 static void CDSYS_SaveMaxSample(int max)
 {
@@ -850,34 +832,7 @@ void CDSYS_XAPauseAtEnd()
 			sdata->XA_CurrOffset = currOffset;
 		}
 
-		if (sdata->XA_State == XA_FADING)
-		{
-			sdata->XA_VolumeBitshift -= CDSYS_NativeGetXAFadeAmount(fadeSteps);
-			if (sdata->XA_VolumeBitshift <= 0)
-			{
-				sdata->XA_VolumeBitshift = 0;
-				NativeAudio_StopXA();
-				sdata->XA_boolFinished = 0;
-				sdata->XA_State = XA_IDLE;
-				sdata->XA_MaxSampleVal = 0;
-				sdata->XA_MaxSampleValInArr = 0;
-				sdata->XA_PauseFrame = sdata->gGT->frameTimer_MainFrame_ResetDB;
-			}
-			else
-			{
-				NativeAudio_SetXAVolume((s16)sdata->XA_VolumeBitshift, (s16)sdata->XA_VolumeBitshift);
-			}
-		}
-		else if (xaPlaying == 0)
-		{
-			if (sdata->XA_State != XA_IDLE)
-			{
-				sdata->XA_PauseFrame = sdata->gGT->frameTimer_MainFrame_ResetDB;
-			}
-			sdata->XA_State = XA_IDLE;
-			sdata->XA_MaxSampleVal = 0;
-			sdata->XA_MaxSampleValInArr = 0;
-		}
+		CDSYS_NativeUpdateXAFade(xaPlaying != 0, fadeSteps);
 		return;
 	}
 

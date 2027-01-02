@@ -2,7 +2,9 @@
 #include <platform/custom-characters/native_character_voice.c>
 #include <platform/native_audio.c>
 #include <platform/native_task.c>
+#include <game/CDSYS_XAFade.c>
 
+struct sData sdata_static;
 NativeConfig g_config;
 static int s_reads, s_rawReads;
 static bool s_stereoMusic;
@@ -233,8 +235,25 @@ static void TestVoiceTiming(const char *path)
 	CTR_TEST_CHECK_EQ(s_audio.xa.volumeLeft, volume - CDSYS_XA_FADE_VOLUME_STEP, "a later pause cannot raise the fading gain");
 	for (int i = 0; i < 31 * STEP - 1; i++) { NativeAudio_AdvanceXAOutputFrameNoLock(); }
 	CTR_TEST_CHECK(s_audio.xa.active && s_audio.xa.volumeLeft == 896, "last nonzero step lasts a full half-buffer");
+	static struct GameTracker tracker;
+	sdata->gGT = &tracker;
+	tracker.frameTimer_MainFrame_ResetDB = 100;
+	sdata->XA_State = XA_FADING;
+	sdata->XA_VolumeBitshift = volume;
+	sdata->XA_VolumeDeduct = CDSYS_XA_FADE_VOLUME_STEP;
+	sdata->XA_MaxSampleVal = sdata->XA_MaxSampleValInArr = 123;
+	CDSYS_NativeUpdateXAFade(NativeAudio_IsXAPlaying(), 1);
+	CTR_TEST_CHECK(sdata->XA_State == XA_FADING && s_audio.xa.volumeLeft == 896,
+	               "a pause on the penultimate IRQ cannot raise gain or stop a live voice early");
 	NativeAudio_AdvanceXAOutputFrameNoLock();
 	CTR_TEST_CHECK(!s_audio.xa.active && !s_audio.xa.volumeRight, "the 32nd step stops playback without wrapping");
+	CDSYS_NativeUpdateXAFade(NativeAudio_IsXAPlaying(), 0);
+	CTR_TEST_CHECK(sdata->XA_State == XA_IDLE && sdata->XA_PauseFrame == 100 && !sdata->XA_VolumeBitshift &&
+	               !sdata->XA_MaxSampleVal && !sdata->XA_MaxSampleValInArr && !s_audio.xaStream.sectors,
+	               "the next tick releases the loading gate and clears the finished stream");
+	tracker.frameTimer_MainFrame_ResetDB++;
+	CDSYS_NativeUpdateXAFade(false, 0);
+	CTR_TEST_CHECK_EQ(sdata->XA_PauseFrame, 100, "idle ticks preserve the original pause frame");
 	NativeAudio_SpuSetCommonCDVolume(123, 456);
 	CTR_TEST_CHECK(s_audio.xa.volumeLeft == 123 && s_audio.xa.volumeRight == 456 &&
 	               s_audio.commonAttr.cd.volume.left == 123 && s_audio.commonAttr.cd.volume.right == 456,
