@@ -14,6 +14,7 @@ enum
 	// Longest XA interleave at double speed (4-bit mono, 18.9 kHz).
 	XA_VOICE_INTERLEAVE = 32,
 	XA_AUDIO_FILE = 1,
+	XA_CHANNEL_RATE_MASK = 0x0f,
 	XA_BITS_PER_SAMPLE_MASK = 0x30,
 	XA_VOICE_AUDIO = 4,
 	XA_VOICE_EOF = 0x80
@@ -29,6 +30,7 @@ struct NativeXaVoiceTiming
 struct NativeXaVoiceScan
 {
 	struct NativeXaVoiceTiming timing;
+	unsigned char format;
 	bool started;
 	bool channelEnded;
 };
@@ -62,11 +64,19 @@ static inline enum NativeXaVoiceAction NativeXaVoice_Observe(struct NativeXaVoic
 	if (scan->channelEnded) { return timing->ready ? XA_VOICE_STOP : XA_VOICE_SKIP; }
 	if (timing->ready && sector >= timing->ready + XA_VOICE_FADE_SECTORS) { return XA_VOICE_STOP; }
 	if (!NativeXA_IsAudioSector(header, channel)) { return XA_VOICE_SKIP; }
+	unsigned char format = header[3] & XA_CHANNEL_RATE_MASK;
 	if (!scan->started)
 	{
 		if (sector >= timing->limit) { return XA_VOICE_STOP; }
 		timing->first = sector;
+		scan->format = format;
 		scan->started = true;
+	}
+	else if (format != scan->format)
+	{
+		// One decoder format per clip. Keep looking for CdReady across the boundary.
+		scan->channelEnded = true;
+		return timing->ready ? XA_VOICE_STOP : XA_VOICE_SKIP;
 	}
 	scan->channelEnded = (mode & XA_VOICE_EOF) != 0;
 	return XA_VOICE_COPY;

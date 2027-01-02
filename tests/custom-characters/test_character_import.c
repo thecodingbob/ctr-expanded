@@ -314,6 +314,16 @@ static void CharacterImportTest_CharacterResources(const char *root)
 	free(clip.bytes);
 	firstSector[16] = firstSector[20] = 1;
 	firstSector[18] = firstSector[22] = 0x64;
+	unsigned char *nextSector = image + 26 * PATCH_DISC_RAW_BYTES;
+	nextSector[19] = nextSector[23] = 1;
+	xnf[74] = 2;
+	CtrTest_WriteFile(disc, image, sizeof(image));
+	clip = CharacterResource_ReadXA(disc, xnf, sizeof(xnf), 0, &cancel);
+	CTR_TEST_CHECK(clip.size == PATCH_DISC_RAW_BYTES && NativeXaVoice_ReadTiming(clip.bytes, &timing) &&
+	               timing.ready == 3 && clip.bytes[19] == 0, "a stereo tail is excluded while importing the mono voice and its timing");
+	free(clip.bytes);
+	nextSector[19] = nextSector[23] = 0;
+	xnf[74] = 3;
 	CtrTest_WriteFile(disc, image, sizeof(image));
 	CTR_TEST_CHECK(NativeXA_TrackEntry(xnf, 75, 2, 0) == NULL && NativeXA_TrackEntry(xnf, sizeof(xnf), 2, 1) == NULL,
 	               "runtime and importer reject truncated and out-of-range XNF entries");

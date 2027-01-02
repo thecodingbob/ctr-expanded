@@ -147,9 +147,35 @@ static const char *Override(int category, int track)
 	return category == NATIVE_XA_GAME && track == 0 ? s_path : NULL;
 }
 
+static void TestVoiceFormatBoundary(void)
+{
+	enum { LIMIT = 16, READY = 19, COUNT = 20 };
+	static u8 disc[COUNT][XA_FORM2_SECTOR_SIZE];
+	for (int i = 0; i < COUNT; i++)
+	{
+		disc[i][0] = 1;
+		disc[i][1] = i == 0 || i == LIMIT || i == LIMIT + 1 ? 0 : 1;
+		disc[i][2] = i == READY ? 0 : 0x64;
+	}
+	struct NativeAudioXaSource source = {.interleavedVoice = true, .resident = disc[0],
+	                                     .sectorSize = XA_FORM2_SECTOR_SIZE, .totalSectors = COUNT};
+	const u8 formats[] = {1, 4};
+	for (size_t i = 0; i < sizeof(formats); i++)
+	{
+		disc[LIMIT][3] = formats[i];
+		struct NativeAudioXaPreparedStream clip;
+		if (!NativeAudio_PrepareXAStream(&source, 0, LIMIT, &clip)) { CtrTest_Bail("prepare mixed XA fixture"); }
+		CTR_TEST_CHECK(clip.sectorCount == 1 && clip.numChannels == 1 && clip.sampleRate == XA_SAMPLE_RATE_37800 &&
+		               clip.frameCount == XA_SECTOR_MAX_SAMPLES, "a stereo or half-rate tail cannot reinterpret earlier mono audio");
+		CTR_TEST_CHECK_EQ(clip.fadeFrame, 5632, "format boundary skips subsequent audio but retains the data callback at 19");
+		NativeAudio_XaPreparedStreamClose(&clip);
+	}
+}
+
 static void TestVoiceTiming(const char *path)
 {
 	CTR_TEST_SECTION("XA data callbacks and SPU half buffers");
+	TestVoiceFormatBoundary();
 	enum { LIMIT = 65, FIRST = 14, READY = 79, COUNT = 128, STEP = CDSYS_SPU_DECODED_HALF_SAMPLES };
 	struct NativeXaVoiceScan voice = {.timing.limit = LIMIT};
 	const u8 data[] = {1, 0, 0, 0}, audio[] = {1, FIRST, 0x64, 0};

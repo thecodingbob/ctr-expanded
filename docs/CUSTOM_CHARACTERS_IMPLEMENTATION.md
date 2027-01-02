@@ -207,7 +207,8 @@ The detector also imports changed portraits and voice resources:
   and non-linear IDs; the three unused race placement lines that end each retail set
   are skipped. `XA/ENG.XNF` gives the file, channel and end position in raw
   sectors. The first data sector strictly past that position starts the fade.
-  Channel EOF stops audio collection. The scan continues looking for the data
+  Channel EOF or a change in channel count or sample rate ends audio collection.
+  The scan continues looking for the data
   callback within the same file. If no data sector occurs within 32 sectors
   past the threshold, playback assumes the first position
   past the threshold. The mixer lowers CD gain by 0x400 every 256 output samples.
