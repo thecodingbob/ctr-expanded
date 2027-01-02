@@ -9,6 +9,7 @@ enum CharacterExhaustRow
 {
 	EXHAUST_POSITION,
 	EXHAUST_ROTATION,
+	EXHAUST_SHAPE,
 	EXHAUST_DELETE,
 	EXHAUST_DUPLICATE,
 	EXHAUST_ROWS,
@@ -157,9 +158,24 @@ static void CharacterExhaust_Select(struct CharacterModelMenu *menu, int outlet,
 static void CharacterExhaust_Update(struct CharacterModelMenu *menu, const struct NativeCharacterMetadata *entry,
                                    u32 buttons, const struct CharacterModelMenuSave *save)
 {
+	int selected = menu->outlet;
+	if (selected != VEH_EXHAUST_ALL && menu->row == EXHAUST_SHAPE)
+	{
+		int direction = FullScreenMenu_ChoiceDirection(buttons);
+		if (!direction) { return; }
+		struct VehExhaustProfile edited = menu->exhausts;
+		struct VehExhaustOutlet *outlet = &edited.outlets[selected];
+		outlet->shape = FullScreenMenu_CycleChoice(outlet->shape, VEH_FLAME_SHAPE_COUNT, direction);
+		edited.configured = true;
+		if (CharacterExhaust_Save(menu, entry, save, &edited))
+		{
+			menu->exhausts = edited;
+			VehExhaust_Prepare(&menu->layout, &edited);
+		}
+		return;
+	}
 	if (!FullScreenMenu_Confirm(buttons)) { return; }
 	struct VehExhaustProfile updated = menu->exhausts;
-	int selected = menu->outlet;
 	if (selected == VEH_EXHAUST_ALL)
 	{
 		if (menu->row < updated.count)
@@ -243,10 +259,17 @@ static void CharacterExhaust_DrawRow(const struct CharacterModelMenu *menu, int 
 	}
 	static const int labels[] = {
 	    LNG_EXPANDED_CHARACTERS_EXHAUST_POSITION, LNG_EXPANDED_CHARACTERS_EXHAUST_ROTATION,
-	    LNG_DELETE, LNG_EXPANDED_CHARACTERS_EXHAUST_DUPLICATE};
+	    LNG_EXPANDED_CHARACTERS_FLAME_SHAPE, LNG_DELETE, LNG_EXPANDED_CHARACTERS_EXHAUST_DUPLICATE};
 	FullScreenMenu_DrawRowLabelEnabled(LANG_GetString(labels[row]), row != EXHAUST_DUPLICATE || CharacterExhaust_CanDuplicate(menu), y, ot);
 	if (row == EXHAUST_DELETE || row == EXHAUST_DUPLICATE) { return; }
 	const struct VehExhaustOutlet *outlet = &menu->exhausts.outlets[menu->outlet];
+	if (row == EXHAUST_SHAPE)
+	{
+		static const int shapes[VEH_FLAME_SHAPE_COUNT] = {
+		    LNG_EXPANDED_CONFIG_FPS_AUTO, LNG_EXPANDED_CONTROLS_LEFT, LNG_EXPANDED_FLAME_CENTER, LNG_EXPANDED_CONTROLS_RIGHT};
+		FullScreenMenu_DrawValueText(LANG_GetString(shapes[outlet->shape]), y, ot);
+		return;
+	}
 	if (row == EXHAUST_POSITION)
 	{
 		snprintf(text, sizeof(text), "X %4d  Y %4d  Z %4d", outlet->x, outlet->y, outlet->z);

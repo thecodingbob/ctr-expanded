@@ -10,8 +10,8 @@ enum
 	TURBO_RUMBLE_FRAMES = 4,
 	TURBO_RUMBLE_FORCE = 4,
 	TURBO_SECONDARY_MODEL_FRAME_OFFSET = 3,
-	TURBO_ANIM_FRAME_COUNT = 8,
-	TURBO_ANIM_FRAME_MASK = 7,
+	TURBO_ANIM_FRAME_COUNT = TURBO_FRAME_COUNT,
+	TURBO_ANIM_FRAME_MASK = TURBO_ANIM_FRAME_COUNT - 1,
 	TURBO_AUDIO_SLOT = 3,
 	TURBO_AUDIO_VOLUME_BASE = 0x100,
 	TURBO_AUDIO_ALPHA_SHIFT = 4,
@@ -75,6 +75,7 @@ static void VehTurbo_PoseFlame(const struct Driver *driver, struct Instance *fla
                                const struct VehExhaustLayout *layout, int size)
 {
 	const struct Instance *kart = driver->instSelf;
+	const bool mirror = layout ? layout->poses[index].shape == VEH_FLAME_RIGHT : (index & 1) != 0;
 	for (int row = 0; row < 3; row++)
 	{
 		for (int col = 0; col < 3; col++)
@@ -86,7 +87,7 @@ static void VehTurbo_PoseFlame(const struct Driver *driver, struct Instance *fla
 				const s16 *basis = kart->matrix.m[row];
 				axis = (basis[0] * rotation[0][col] + basis[1] * rotation[1][col] + basis[2] * rotation[2][col]) >> FRACTIONAL_BITS;
 			}
-			if (col == 0 && (index & 1)) { axis = -axis; }
+			if (col == 0 && mirror) { axis = -axis; }
 			flame->matrix.m[row][col] = (s16)(axis * size >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
 		}
 	}
@@ -98,9 +99,14 @@ static void VehTurbo_PoseFlame(const struct Driver *driver, struct Instance *fla
 	VEH_TURBO_STORE_TRANSLATION(flame->matrix.t);
 }
 
-static struct Model *VehTurbo_Frame(int animation, int index)
+static struct Model *VehTurbo_Frame(int animation, int index, const struct VehExhaustLayout *layout)
 {
 	int frame = (animation + index * TURBO_SECONDARY_MODEL_FRAME_OFFSET) & TURBO_ANIM_FRAME_MASK;
+	if (layout && layout->poses[index].shape == VEH_FLAME_CENTER)
+	{
+		struct Model *center = &sdata->centeredFlames[frame].model;
+		if (center->headers) { return center; }
+	}
 	return GAME_TRACKER->modelPtr[STATIC_TURBO_EFFECT + frame];
 }
 
@@ -120,7 +126,7 @@ void VehTurbo_PreviewFlames(struct Turbo *preview, struct Driver *driver, const 
 	for (int i = 0; i < count; i++)
 	{
 		int index = outlet == VEH_EXHAUST_ALL ? i : outlet;
-		struct Model *model = VehTurbo_Frame(preview->fireAnimIndex, index);
+		struct Model *model = VehTurbo_Frame(preview->fireAnimIndex, index, layout);
 		if (!model)
 		{
 			VehTurbo_ReleaseFlames(preview, i);
@@ -168,7 +174,7 @@ static void VehTurbo_UpdateFlames(struct Thread *thread)
 		if (!count || turbo->fireVisibilityCooldown) { flame->flags |= HIDE_MODEL; }
 		else { flame->flags &= ~HIDE_MODEL; }
 		if (count) { VehTurbo_PoseFlame(turbo->driver, flame, i, layout, size); }
-		flame->model = VehTurbo_Frame(turbo->fireAnimIndex, i);
+		flame->model = VehTurbo_Frame(turbo->fireAnimIndex, i, count ? layout : NULL);
 	}
 }
 

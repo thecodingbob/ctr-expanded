@@ -247,7 +247,7 @@ static void TestCharacterManagement(const char *root, const char *modelPath)
 	strcpy(edited.engine, "acceleration");
 	strcpy(edited.wheels, "off");
 	strcpy(edited.mapColor, "FF8000");
-	edited.exhausts = (struct VehExhaustProfile){.configured = true, .count = 1, .outlets = {{-10, 52, -40, 5, 15}}};
+	edited.exhausts = (struct VehExhaustProfile){.configured = true, .count = 1, .outlets = {{-10, 52, -40, 5, 15, VEH_FLAME_CENTER}}};
 	CTR_TEST_CHECK(NativeCharacterLibrary_Save(&edited) && zed == NativeCharacterLibrary_Find("zed") && strcmp(zed->name, "Zed Prime") == 0,
 	               "saving publishes in place, so borrowed entry addresses stay valid");
 	CTR_TEST_CHECK(FileContains(zedIni, "; kept comment") && FileContains(zedIni, "boost_short=audio/a.adpcm") &&
@@ -258,7 +258,7 @@ static void TestCharacterManagement(const char *root, const char *modelPath)
 	CTR_TEST_CHECK(FileContains(zedIni, "wheels = off") && FileContains(zedIni, "map_color = FF8000") &&
 	               strcmp(zed->wheels, "off") == 0 && strcmp(zed->mapColor, "FF8000") == 0,
 	               "wheels and the minimap colour are saved and published");
-	CTR_TEST_CHECK(FileContains(zedIni, "exhausts = -10,52,-40,5,15"), "installed packages save an authored exhaust");
+	CTR_TEST_CHECK(FileContains(zedIni, "exhausts = -10,52,-40,5,15,center"), "installed packages save an authored exhaust");
 	edited.exhausts = (struct VehExhaustProfile){0};
 	edited.mapColor[0] = '\0';
 	CTR_TEST_CHECK(NativeCharacterLibrary_Save(&edited) && !FileContains(zedIni, "exhausts") && !FileContains(zedIni, "map_color") && zed->mapColor[0] == '\0',

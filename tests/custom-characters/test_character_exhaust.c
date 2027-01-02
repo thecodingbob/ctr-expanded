@@ -8,6 +8,7 @@ struct sData sdata_static;
 #include "platform/native_gte_core.c"
 #include "platform/native_inline_c.c"
 #include "game/Vehicle/VehTurbo.c"
+#include <game/LOAD/LOAD_CenteredFlames.h>
 
 static struct GameTracker tracker;
 static struct Instance flames[VEH_EXHAUST_MAX];
@@ -110,7 +111,7 @@ static void TestFirstOutletEdit(void)
 
 static void TestOutletViews(void)
 {
-	const struct VehExhaustProfile profile = {.configured = true, .count = 1, .outlets = {{10, 43, -59, 0, 0}}};
+	const struct VehExhaustProfile profile = {.configured = true, .count = 1, .outlets = {{10, 43, -59, 0, 0, VEH_FLAME_AUTO}}};
 	struct VehExhaustLayout layout;
 	VehExhaust_Prepare(&layout, &profile);
 	Vec3 jet = VehExhaust_Velocity(&layout, 0, FP8_ONE, -FP8_ONE);
@@ -135,6 +136,49 @@ static void TestOutletViews(void)
 		CTR_TEST_CHECK(smoke.vx == (views[i].x + 4 * views[i].sine) * FP8_ONE && smoke.vy == -51 * FP8_ONE &&
 		               smoke.vz == (views[i].z + 4 * views[i].cosine) * FP8_ONE, "smoke offset follows the kart in every view");
 	}
+}
+
+static void TestFlameShapes(void)
+{
+	struct VehExhaustProfile profile = {.configured = true, .count = VEH_EXHAUST_MAX,
+	    .outlets = {{.x = -2}, {.x = 2}, {.x = 0}, {.x = 2, .shape = VEH_FLAME_RIGHT},
+	                {.x = -2, .shape = VEH_FLAME_LEFT}, {.x = 2, .shape = VEH_FLAME_CENTER}}};
+	struct VehExhaustLayout layout;
+	VehExhaust_Prepare(&layout, &profile);
+	struct Instance kart = {.matrix = {.m = {{FP_ONE, 0, 0}, {0, FP_ONE, 0}, {0, 0, FP_ONE}}}};
+	struct Driver driver = {.instSelf = &kart};
+	struct Instance flame = {0};
+	VehGteSetRotTransMatrix(&kart.matrix);
+	for (int i = 0; i < profile.count; i++)
+	{
+		VehTurbo_PoseFlame(&driver, &flame, i, &layout, TURBO_FIRE_SIZE_MAX);
+		CTR_TEST_CHECK(flame.matrix.m[0][0] == (i % 3 == 0 ? -FP_ONE : FP_ONE), "Auto uses X and explicit shape overrides X");
+	}
+	CTR_TEST_CHECK(layout.poses[2].shape == VEH_FLAME_CENTER && layout.poses[5].shape == VEH_FLAME_CENTER,
+	               "zero X and explicit Center both select symmetric geometry");
+
+	struct CenteredFlame source = {0};
+	u32 commands[TURBO_FRAME_VERTICES + 2] = {0};
+	for (int i = 1; i <= TURBO_FRAME_VERTICES; i++) { commands[i] = 1u << 16; }
+	commands[TURBO_FRAME_VERTICES + 1] = UINT32_MAX;
+	source.model = (struct Model){.numHeaders = 1, .headers = &source.header};
+	source.header.ptrCommandList = (u32)(uintptr_t)commands;
+	source.header.ptrFrameData = &source.frame;
+	source.frame.vertexOffset = sizeof(source.frame);
+	const int strip = TURBO_FRAME_VERTICES - 16;
+	source.vertices[strip][0] = 10;
+	source.vertices[strip + 8][0] = 90;
+	source.vertices[strip + 8][2] = 40;
+	struct CenteredFlame *center = &sdata->centeredFlames[0];
+	LOAD_CenteredFlame(center, &source.model);
+	CTR_TEST_CHECK(center->model.headers == &center->header && center->header.ptrFrameData == &center->frame &&
+	               center->vertices[strip][0] + center->frame.pos.x == -40 &&
+	               center->vertices[strip + 8][0] + center->frame.pos.x == 40 &&
+	               center->vertices[strip][2] == 20 && center->vertices[strip + 8][2] == 20 &&
+	               source.vertices[strip][0] == 10, "center pairs vertices without changing the source");
+	CTR_TEST_CHECK(VehTurbo_Frame(2, 2, &layout) == &center->model, "center uses the staggered model frame");
+	LOAD_CenteredFlame(center, NULL);
+	CTR_TEST_CHECK(!center->model.headers, "unloading disc models invalidates the centered frame");
 }
 
 static void TestSmokeLift(void)
@@ -168,6 +212,7 @@ int main(void)
 	struct Turbo turbo = {.driver = &driver, .fireSize = 8, .fireDisappearCountdown = -1, .flameCount = 1, .flames = {flames}};
 	struct Thread thread = {.object = &turbo, .inst = flames};
 	sdata->gGT = &tracker;
+	TestFlameShapes();
 	tracker.numPlyrCurrGame = 1;
 	driver.instSelf = &kart;
 	driver.reserves = 100;
@@ -182,11 +227,11 @@ int main(void)
 	allocated = 1;
 	capacity = VEH_EXHAUST_MAX;
 	VehTurbo_ThTick(&thread);
-	CTR_TEST_CHECK(driver.exhaustModelSlot == 1, "an older checkpoint with an unset slot binds on first use");
+	CTR_TEST_CHECK(driver.exhaustModelSlot == 1, "an unset slot binds on first use");
 	CTR_TEST_CHECK(allocated == 1 && (flames[0].flags & HIDE_MODEL) && sounds == 1 && shocks == 1,
 	               "zero outlets hides the owner but preserves audio and vibration");
 	struct VehExhaustProfile profile = {.configured = true, .count = VEH_EXHAUST_MAX,
-	    .outlets = {{12, 42, -55, 0, 90}, {-20, 33, -40, 90, 0}}};
+	    .outlets = {{12, 42, -55, 0, 90, VEH_FLAME_AUTO}, {-20, 33, -40, 90, 0, VEH_FLAME_AUTO}}};
 	VehExhaust_Prepare(&cache->exhausts, &profile);
 	VehTurbo_ThTick(&thread);
 	CTR_TEST_CHECK(allocated == VEH_EXHAUST_MAX && !(flames[0].flags & HIDE_MODEL), "live model changes reveal all six outlets");

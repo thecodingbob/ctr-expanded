@@ -34,11 +34,18 @@ job and transaction shared with tracks and the shared menu helpers are in the
 The optional `[character]` key `exhausts` stores the complete outlet list in
 one value (see the [package format](features/CUSTOM_CHARACTERS.md#exhausts)).
 Selection copies it by value. On successful load, the driver model cache
-prepares local rotations once. Each driver stores the slot of the model's
+prepares local rotations and resolves Auto from the sign of X. Each driver stores the slot of the model's
 exhaust layout. Birth, ghost resets and Chaos model changes bind the slot
 so smoke and flames can read it directly. The turbo thread keeps its first
 instance hidden for a zero-outlet layout and releases additional instances
 when the layout shrinks. If allocation fails, only admitted flames are drawn.
+
+The model pack loader prepares a centered variant of each of the eight
+turbo frames. It pairs the left and right vertices of each ring and
+preserves the animated core on the midplane. These frames share the pack's
+commands, colors and textures. Unsupported geometry falls back to the original
+frame. Both the editor and race select the same models and stagger animation
+by outlet index. Standard exhausts retain the original index-based mirroring.
 
 Asset paths are relative to the character directory; absolute paths and `..`
 components are rejected. Voices live directly in `audio/`. Racing models are

@@ -1,4 +1,5 @@
 #include <common.h>
+#include "LOAD_CenteredFlames.h"
 
 void LOAD_GlobalModelPtrs_MPK()
 {
@@ -26,6 +27,10 @@ void LOAD_GlobalModelPtrs_MPK()
 	{
 		// NOTE(aalhendi): Retail reloads the tracker for this call after the model loop.
 		LibraryOfModels_Store(GAME_TRACKER_RELOAD(), -1, GAME_PLAYER_OBJECT_LIST);
+	}
+	for (int i = 0; i < TURBO_FRAME_COUNT; i++)
+	{
+		LOAD_CenteredFlame(&sdata->centeredFlames[i], gGT->modelPtr[STATIC_TURBO_EFFECT + i]);
 	}
 }
 

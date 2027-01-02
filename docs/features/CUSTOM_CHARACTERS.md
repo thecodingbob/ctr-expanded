@@ -207,6 +207,12 @@ returns to the full preview.
   L2 moves toward the nose (+Z), R2 toward the rear (-Z).
 - **Rotation** aims the jet. Move the stick left or right to adjust the
   horizontal angle (H) and up or down for the vertical angle (V).
+- **Flame shape** cycles with Left, Right or Cross and saves immediately.
+  **Auto** uses the outlet's position as seen from behind. Positive X selects
+  **Left**, negative X selects **Right**, and zero selects **Center**.
+  Choose a fixed shape to keep it when moving or duplicating the outlet.
+  Center makes the flame symmetric across its local midplane. Shape leaves
+  the smoke and launch angles unchanged.
 
 L1/R1 turn the kart even during adjustment. Press Cross again to save
 the field or Triangle to cancel the current adjustment. List changes
@@ -227,7 +233,12 @@ standard 45-degree upward launch relative to the outlet orientation.
 The flame follows the outlet axis. Check depth from the side
 before setting the angles. **Restore defaults** brings back the original
 pair.
-A malformed list falls back to the standard pair.
+In `character.ini`, `exhausts` under `[character]` accepts up to six outlets
+separated by `|`. Each uses `x,y,z,pitch,yaw` with an optional sixth field
+(`auto`, `left`, `center` or `right`). Five fields imply Auto. For example,
+`exhausts = 0,48,-52,0,0,center` defines a single centered flame.
+Use `off` for no outlets. An absent or malformed list uses the original
+pair with the retail mirroring.
 
 ## Troubleshooting
 

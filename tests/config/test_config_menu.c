@@ -2879,7 +2879,7 @@ static void TestExhaustEditor(void)
 	s_tracker.drivers[MM_CHARACTER_PREVIEW_PLAYER] = &driver;
 	pad->stickRY = 128;
 	struct CharacterModelMenu sample = menu;
-	sample.exhausts.outlets[0] = (struct VehExhaustOutlet){-255, 0, 123, -180, 90};
+	sample.exhausts.outlets[0] = (struct VehExhaustOutlet){-255, 0, 123, -180, 90, VEH_FLAME_AUTO};
 	char outletLabel[48];
 	CharacterExhaust_Label(outletLabel, sizeof(outletLabel), 0);
 	s_observedLabel = outletLabel;
@@ -2896,6 +2896,18 @@ static void TestExhaustEditor(void)
 	save.exhausts = NativeCharacterLibrary_Save;
 	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
 	CTR_TEST_CHECK(menu.outlet == 2 && menu.layout.count == 3, "add opens the new outlet");
+	menu.row = EXHAUST_SHAPE;
+	save.exhausts = TestRefuseExhaustSave;
+	MM_CharacterModels_Update(&menu, &entry, BTN_LEFT, &save);
+	CTR_TEST_CHECK(menu.message && menu.exhausts.outlets[2].shape == VEH_FLAME_AUTO, "failed shape edit keeps Auto");
+	save.exhausts = NativeCharacterLibrary_Save;
+	MM_CharacterModels_Update(&menu, &entry, BTN_LEFT, &save);
+	CTR_TEST_CHECK(!menu.message && menu.layout.poses[2].shape == VEH_FLAME_RIGHT, "left wraps Auto to Right");
+	MM_CharacterModels_Update(&menu, &entry, BTN_RIGHT, &save);
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(s_characterFixture.exhausts.outlets[2].shape == VEH_FLAME_CENTER &&
+	               menu.layout.poses[2].shape == VEH_FLAME_CENTER, "shape saves and previews immediately");
 	menu.row = EXHAUST_ROTATION;
 	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
 	MM_CharacterModels_Update(&menu, &entry, BTN_UP, &save);

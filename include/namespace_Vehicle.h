@@ -714,6 +714,16 @@ struct MetaPhys
 };
 
 
+enum { TURBO_FRAME_COUNT = STATIC_TURBO_EFFECT7 - STATIC_TURBO_EFFECT + 1, TURBO_FRAME_VERTICES = 57 };
+
+struct CenteredFlame
+{
+	struct Model model;
+	struct ModelHeader header;
+	struct ModelFrame frame;
+	u8 vertices[TURBO_FRAME_VERTICES][3];
+};
+
 struct Turbo
 {
 	int flameCount;

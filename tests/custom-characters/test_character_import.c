@@ -68,9 +68,10 @@ static void CharacterImportTest_Discovery(const char *root)
 	               strcmp(first->metadata.mask, "uka") == 0 && strcmp(first->metadata.engine, "max") == 0 &&
 	               strcmp(first->metadata.skinOf, "polar") == 0 && first->sourceID == 0,
 	               "review saves the skin and other fields without changing stable identity or source grouping");
-	struct VehExhaustProfile profile = {.configured = true, .count = 1, .outlets = {{9, 40, -42, 3, 10}}};
+	struct VehExhaustProfile profile = {.configured = true, .count = 1, .outlets = {{9, 40, -42, 3, 10, VEH_FLAME_LEFT}}};
 	fields.exhausts = &profile;
-	CTR_TEST_CHECK(NativeCharacterImport_Update(batch, 0, &fields, true) && first->metadata.exhausts.outlets[0].yaw == 10,
+	CTR_TEST_CHECK(NativeCharacterImport_Update(batch, 0, &fields, true) && first->metadata.exhausts.outlets[0].yaw == 10 &&
+	               first->metadata.exhausts.outlets[0].shape == VEH_FLAME_LEFT,
 	               "review writes the exhaust draft to the staged package");
 	profile.count = VEH_EXHAUST_MAX + 1;
 	CTR_TEST_CHECK(!NativeCharacterImport_Update(batch, 0, &fields, true) && first->metadata.exhausts.count == 1,
@@ -132,6 +133,8 @@ static void CharacterImportTest_Discovery(const char *root)
 	               "the reviewed wheels and minimap colour are written to the manifest and read back");
 	struct VehExhaustProfile invalid = {0};
 	CTR_TEST_CHECK(!NativeCharacterLibrary_ParseExhausts("1,2,3,4", &invalid) &&
+	               !NativeCharacterLibrary_ParseExhausts("1,2,3,4,5,unknown", &invalid) &&
+	               !NativeCharacterLibrary_ParseExhausts("1,2,3,4,5,", &invalid) &&
 	               !NativeCharacterLibrary_ParseExhausts("1,2,3,4,181", &invalid) &&
 	               !NativeCharacterLibrary_ParseExhausts("256,2,3,4,5", &invalid) &&
 	               !NativeCharacterLibrary_ParseExhausts("0,0,0,0,0|1,2", &invalid) &&
@@ -143,10 +146,11 @@ static void CharacterImportTest_Discovery(const char *root)
 	               NativeCharacterLibrary_ReadMetadata(first->metadata.directory, snapshot) &&
 	               snapshot->exhausts.configured && snapshot->exhausts.count == 0, "explicit off survives import");
 	snapshot->exhausts.count = VEH_EXHAUST_MAX;
-	snapshot->exhausts.outlets[VEH_EXHAUST_MAX - 1] = (struct VehExhaustOutlet){-5, 23, -44, 17, -29};
+	snapshot->exhausts.outlets[VEH_EXHAUST_MAX - 1] = (struct VehExhaustOutlet){-5, 23, -44, 17, -29, VEH_FLAME_RIGHT};
 	CTR_TEST_CHECK(NativeCharacterLibrary_WriteImportManifest(snapshot) &&
 	               NativeCharacterLibrary_ReadMetadata(first->metadata.directory, snapshot) &&
-	               snapshot->exhausts.count == VEH_EXHAUST_MAX && snapshot->exhausts.outlets[VEH_EXHAUST_MAX - 1].yaw == -29,
+	               snapshot->exhausts.count == VEH_EXHAUST_MAX && snapshot->exhausts.outlets[VEH_EXHAUST_MAX - 1].yaw == -29 &&
+	               snapshot->exhausts.outlets[VEH_EXHAUST_MAX - 1].shape == VEH_FLAME_RIGHT,
 	               "six independent outlets survive a manifest round trip");
 	snapshot->exhausts.count++;
 	CTR_TEST_CHECK(!NativeCharacterLibrary_WriteImportManifest(snapshot), "a seventh outlet is rejected before saving");
@@ -442,6 +446,7 @@ static void CharacterImportTest_Folder(const char *root)
 	CTR_TEST_CHECK(candidate != NULL && strcmp(candidate->metadata.name, "Folder Racer") == 0 &&
 	               strstr(candidate->metadata.directory, "folder-work/characters/folder-racer") != NULL &&
 	               candidate->metadata.exhausts.count == 1 && candidate->metadata.exhausts.outlets[0].pitch == 5 &&
+	               candidate->metadata.exhausts.outlets[0].shape == VEH_FLAME_AUTO &&
 	               candidate->sourceID == NATIVE_CHARACTER_IMPORT_NO_SOURCE,
 	               "the staged copy keeps the manifest metadata and has no disc source");
 	CTR_TEST_CHECK(CharacterImport_Path(path, work, "characters/folder-racer/audio/notes.txt") && SDL_GetPathInfo(path, &info),

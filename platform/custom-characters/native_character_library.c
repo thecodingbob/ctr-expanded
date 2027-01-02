@@ -109,11 +109,13 @@ static enum NativeCharacterSection NativeCharacterLibrary_Section(const struct N
 	return NATIVE_CHARACTER_SECTION_UNKNOWN;
 }
 
+static const char *const s_flameShapes[VEH_FLAME_SHAPE_COUNT] = {"auto", "left", "center", "right"};
+
 static bool NativeCharacterLibrary_ValidOutlet(const struct VehExhaustOutlet *outlet)
 {
 	return abs(outlet->x) <= VEH_EXHAUST_POSITION_LIMIT && abs(outlet->y) <= VEH_EXHAUST_POSITION_LIMIT &&
 	       abs(outlet->z) <= VEH_EXHAUST_POSITION_LIMIT && abs(outlet->pitch) <= VEH_EXHAUST_ANGLE_LIMIT &&
-	       abs(outlet->yaw) <= VEH_EXHAUST_ANGLE_LIMIT;
+	       abs(outlet->yaw) <= VEH_EXHAUST_ANGLE_LIMIT && outlet->shape < VEH_FLAME_SHAPE_COUNT;
 }
 
 static bool NativeCharacterLibrary_ParseExhausts(const char *text, struct VehExhaustProfile *profile)
@@ -135,6 +137,17 @@ static bool NativeCharacterLibrary_ParseExhausts(const char *text, struct VehExh
 				*fields[i] = (int16_t)value;
 				text = end;
 			}
+			if (*text == ',')
+			{
+				text++;
+				size_t length = strcspn(text, "|");
+				for (outlet->shape = 0; outlet->shape < VEH_FLAME_SHAPE_COUNT; outlet->shape++)
+				{
+					const char *name = s_flameShapes[outlet->shape];
+					if (strlen(name) == length && !strncmp(name, text, length)) { break; }
+				}
+				text += length;
+			}
 			if (!NativeCharacterLibrary_ValidOutlet(outlet)) { return false; }
 			if (!*text) { break; }
 			if (*text++ != '|') { return false; }
@@ -153,7 +166,9 @@ static bool NativeCharacterLibrary_FormatExhausts(const struct VehExhaustProfile
 	{
 		const struct VehExhaustOutlet *outlet = &profile->outlets[i];
 		if (!NativeCharacterLibrary_ValidOutlet(outlet)) { return false; }
-		int n = snprintf(text, capacity, "%s%d,%d,%d,%d,%d", i ? "|" : "", outlet->x, outlet->y, outlet->z, outlet->pitch, outlet->yaw);
+		const bool automatic = outlet->shape == VEH_FLAME_AUTO;
+		int n = snprintf(text, capacity, "%s%d,%d,%d,%d,%d%s%s", i ? "|" : "", outlet->x, outlet->y, outlet->z,
+		                 outlet->pitch, outlet->yaw, automatic ? "" : ",", automatic ? "" : s_flameShapes[outlet->shape]);
 		if (n < 0 || (size_t)n >= capacity) { return false; }
 		text += n;
 		capacity -= n;

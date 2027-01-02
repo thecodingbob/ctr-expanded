@@ -24,7 +24,7 @@
 // and retail globals are defined, so they can snapshot the same process-local
 // regions the game mutates.
 #define NATIVE_CHECKPOINT_MAGIC              NATIVE_CHECKPOINT_FOURCC('C', 'T', 'R', 'C')
-#define NATIVE_CHECKPOINT_VERSION            26u
+#define NATIVE_CHECKPOINT_VERSION            27u
 #define NATIVE_CHECKPOINT_ADDRESS_RANGE_CAP  20u
 #define NATIVE_CHECKPOINT_CREDITS_STRING_CAP 4096u
 #define NATIVE_CHECKPOINT_LNG_STRING_CAP     4096u
@@ -1528,6 +1528,16 @@ internal void NativeCheckpoint_RelocateBotModels(const struct NativeCheckpointHe
 internal void NativeCheckpoint_RelocateSDataPointers(const struct NativeCheckpointHeader *oldHeader, const struct NativeCheckpointHeader *liveHeader)
 {
 	NativeCheckpoint_RelocateBotModels(oldHeader, liveHeader);
+	for (size_t i = 0; i < len(sdata_static.centeredFlames); i++)
+	{
+		struct CenteredFlame *flame = &sdata_static.centeredFlames[i];
+		NativeCheckpoint_RelocatePointerSlot(oldHeader, liveHeader, &flame->model.headers);
+		NativeCheckpoint_RelocatePointerSlot(oldHeader, liveHeader, &flame->header.ptrFrameData);
+		NativeCheckpoint_RelocatePointerSlot(oldHeader, liveHeader, &flame->header.ptrCommandList);
+		NativeCheckpoint_RelocatePointerSlot(oldHeader, liveHeader, &flame->header.ptrTexLayout);
+		NativeCheckpoint_RelocatePointerSlot(oldHeader, liveHeader, &flame->header.ptrColors);
+		NativeCheckpoint_RelocatePointerSlot(oldHeader, liveHeader, &flame->header.animtex);
+	}
 	NativeCheckpoint_RelocatePointerSlot(oldHeader, liveHeader, &sdata_static.chaosParticleOwners);
 	NativeCheckpoint_RelocatePointerSlot(oldHeader, liveHeader, &sdata_static.chaosThreadOwners);
 	for (u32 i = 0; i < len(sdata_static.chaosRuntime.restart); i++)

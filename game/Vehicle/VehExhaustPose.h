@@ -19,6 +19,12 @@ static inline void VehExhaust_Prepare(struct VehExhaustLayout *layout, const str
 		const double sy = sin(outlet->yaw * radians), cy = cos(outlet->yaw * radians);
 		const double rotation[3][3] = {{cy, -sy * sp, -sy * cp}, {0, cp, -sp}, {sy, cy * sp, cy * cp}};
 		struct VehExhaustPose *pose = &layout->poses[i];
+		pose->shape = outlet->shape;
+		if (pose->shape == VEH_FLAME_AUTO)
+		{
+			// Viewed from behind, positive X is on the left.
+			pose->shape = outlet->x > 0 ? VEH_FLAME_LEFT : outlet->x < 0 ? VEH_FLAME_RIGHT : VEH_FLAME_CENTER;
+		}
 		pose->position[0] = outlet->x;
 		pose->position[1] = outlet->y;
 		pose->position[2] = outlet->z;
@@ -52,7 +58,7 @@ static inline void VehExhaust_Bind(struct Driver *driver)
 
 static inline const struct VehExhaustLayout *VehExhaust_Layout(struct Driver *driver)
 {
-	// Earlier version-26 snapshots have zeroes in this former padding.
+	// A zero slot has not yet been bound.
 	if (!driver->exhaustModelSlot) { VehExhaust_Bind(driver); }
 	const unsigned slot = (unsigned)(driver->exhaustModelSlot - 1);
 	if (slot >= len(sdata->customDriverModels)) { return NULL; }
