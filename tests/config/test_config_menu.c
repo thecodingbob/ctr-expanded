@@ -603,11 +603,12 @@ struct Model *LOAD_GetCharacterModelCandidate(int baseID, const char *path, cons
 int NativeCharacterModel_AnimationCount(const char *path) { (void)path; return 0; }
 void LOAD_ReleaseCharacterModelCandidate(void) {}
 void MM_Characters_ClosePreview(void) {}
-static int s_previewOutlets;
-void VehEmitter_PreviewExhaust(struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID)
+static int s_previewOutlets, s_previewOutlet;
+void VehEmitter_PreviewExhaust(struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID, int outlet)
 {
 	CTR_TEST_CHECK(cameraID == MM_CHARACTER_PREVIEW_PLAYER && driver == s_tracker.drivers[cameraID], "smoke targets only the model preview");
-	s_previewOutlets = VehExhaust_Count(layout);
+	s_previewOutlet = outlet;
+	s_previewOutlets = outlet == VEH_EXHAUST_ALL ? VehExhaust_Count(layout) : 1;
 }
 void Particle_ClearLocal(const struct Instance *owner, int cameraID)
 {
@@ -2866,9 +2867,14 @@ static void TestExhaustEditor(void)
 	pad->stickRY = 128;
 	menu.row = EXHAUST_POSITION;
 	struct VehExhaustOutlet initial = menu.exhausts.outlets[1];
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlets == VEH_EXHAUST_MAX, "browsing position still shows every outlet");
 	MM_CharacterModels_Update(&menu, &entry, BTN_LEFT, &save);
 	CTR_TEST_CHECK(menu.exhausts.outlets[1].x == initial.x, "coordinates are read-only outside adjustment mode");
 	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(s_previewOutlets == 0, "entering position clears smoke from the other outlets");
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlet == 1 && s_previewOutlets == 1, "position isolates the second outlet");
 	uint16_t rotation = menu.rotation;
 	CTR_TEST_CHECK(rotation + MM_CHARACTER_SELECT_ANGLE_OFFSET == ANG_PI, "exhaust editing starts directly behind the kart");
 	pad->stickRX = 255;
@@ -2881,6 +2887,8 @@ static void TestExhaustEditor(void)
 	MM_CharacterModels_Update(&menu, &entry, BTN_TRIANGLE, &save);
 	CTR_TEST_CHECK(!menu.adjustment.active && !memcmp(&initial, &menu.exhausts.outlets[1], sizeof(initial)),
 	               "back restores just the active field");
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlets == VEH_EXHAUST_MAX, "cancelling restores the complete preview");
 	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
 	pad->stickRX = 192;
 	MM_CharacterModels_Update(&menu, &entry, 0, &save);
@@ -2900,7 +2908,12 @@ static void TestExhaustEditor(void)
 	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
 	MM_CharacterModels_Update(&menu, &entry, BTN_DOWN, &save);
 	CTR_TEST_CHECK(menu.row == EXHAUST_ROTATION, "confirm resumes navigation");
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlets == VEH_EXHAUST_MAX, "accepting position restores all outlets");
 	MM_CharacterModels_Update(&menu, &entry, BTN_CROSS, &save);
+	CTR_TEST_CHECK(s_previewOutlets == 0, "entering rotation clears the previous smoke");
+	MM_CharacterModels_Draw(&menu, &entry, &s_tracker, s_buffer.otMem.uiOT);
+	CTR_TEST_CHECK(s_previewOutlet == 1 && s_previewOutlets == 1, "rotation isolates the selected outlet");
 	MM_CharacterModels_Update(&menu, &entry, BTN_DOWN, &save);
 	MM_CharacterModels_Update(&menu, &entry, BTN_TRIANGLE, &save);
 	CTR_TEST_CHECK(menu.exhausts.outlets[1].pitch == 0 && menu.exhausts.outlets[1].z == initial.z - 1,

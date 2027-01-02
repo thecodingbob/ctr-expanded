@@ -143,6 +143,7 @@ static int CharacterExhaust_Update(struct CharacterModelMenu *menu, const struct
 		if (field == EXHAUST_POSITION || field == EXHAUST_ROTATION)
 		{
 			menu->message = NULL;
+			Particle_ClearLocal(GAME_TRACKER->drivers[MM_CHARACTER_PREVIEW_PLAYER]->instSelf, MM_CHARACTER_PREVIEW_PLAYER);
 			menu->adjustment.active = true;
 			menu->adjustment.original = menu->exhausts.outlets[menu->outlet];
 			menu->adjustment.wasConfigured = menu->exhausts.configured;

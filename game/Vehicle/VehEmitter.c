@@ -623,7 +623,7 @@ rumbleDone:
 	}
 }
 
-static void VehEmitter_EmitExhausts(struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID)
+static void VehEmitter_EmitExhausts(struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID, int outlet)
 {
 	const struct Instance *kart = driver->instSelf;
 	const int count = VehExhaust_Count(layout);
@@ -633,6 +633,7 @@ static void VehEmitter_EmitExhausts(struct Driver *driver, const struct VehExhau
 	struct RngDeadCoedState saved = GAME_TRACKER->deadcoed_struct;
 	for (int i = 0; i < count; i++)
 	{
+		if (outlet != VEH_EXHAUST_ALL && i != outlet) { continue; }
 		SVec3 anchor = VehExhaust_Anchor(layout, i, true);
 		VECTOR pos = ModelAttachment_Offset(&kart->matrix, kart->scale, anchor, FRACTIONAL_BITS_8);
 		VECTOR vel = ModelAttachment_Rotate(&kart->matrix, VehExhaust_Velocity(layout, i, up, back));
@@ -646,10 +647,10 @@ static void VehEmitter_EmitExhausts(struct Driver *driver, const struct VehExhau
 	if (layout || cameraID >= 0) { GAME_TRACKER->deadcoed_struct = saved; }
 }
 
-void VehEmitter_PreviewExhaust(struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID)
+void VehEmitter_PreviewExhaust(struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID, int outlet)
 {
 	struct Particle *previous = GAME_TRACKER->particleList_ordinary;
-	VehEmitter_EmitExhausts(driver, layout, cameraID);
+	VehEmitter_EmitExhausts(driver, layout, cameraID, outlet);
 	Particle_UpdateNew(previous);
 }
 
@@ -1562,7 +1563,7 @@ skidAudioDone:
 		d->failedBoostExhaustTimer--;
 	}
 
-	VehEmitter_EmitExhausts(d, VehExhaust_Layout(d), -1);
+	VehEmitter_EmitExhausts(d, VehExhaust_Layout(d), -1, VEH_EXHAUST_ALL);
 }
 
 exhaustDone:

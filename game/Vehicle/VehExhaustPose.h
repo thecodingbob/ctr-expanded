@@ -60,6 +60,8 @@ static inline const struct VehExhaustLayout *VehExhaust_Layout(struct Driver *dr
 	return cache->model == driver->instSelf->model ? &cache->exhausts : NULL;
 }
 
+enum { VEH_EXHAUST_ALL = -1 };
+
 static inline int VehExhaust_Count(const struct VehExhaustLayout *layout)
 {
 	return layout ? layout->count : VEH_EXHAUST_STANDARD;

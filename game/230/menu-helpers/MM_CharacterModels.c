@@ -237,7 +237,8 @@ void MM_CharacterModels_Draw(const struct CharacterModelMenu *menu, const struct
 		if (menu->layout.count)
 		{
 			gGT->renderFlags |= RENDER_FLAG_PARTICLES;
-			VehEmitter_PreviewExhaust(driver, menu->exhausts.configured ? &menu->layout : NULL, MM_CHARACTER_PREVIEW_PLAYER);
+			const int outlet = menu->adjustment.active ? menu->outlet : VEH_EXHAUST_ALL;
+			VehEmitter_PreviewExhaust(driver, menu->exhausts.configured ? &menu->layout : NULL, MM_CHARACTER_PREVIEW_PLAYER, outlet);
 			snprintf(numberedTitle, sizeof(numberedTitle), "%s  %d/%d", title, menu->outlet + 1, menu->layout.count);
 			title = numberedTitle;
 		}

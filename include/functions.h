@@ -820,7 +820,7 @@ struct Driver *VehBirth_Player(int index);
 
 struct Terrain *VehAfterColl_GetTerrain(u32 terrainType);
 u32 VehCalc_FastSqrt(u32 n, u32 shift);
-void VehEmitter_PreviewExhaust(struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID);
+void VehEmitter_PreviewExhaust(struct Driver *driver, const struct VehExhaustLayout *layout, int cameraID, int outlet);
 void VehEmitter_Sparks_Ground(struct Driver *driver, struct ParticleEmitter *emSet);
 void VehEmitter_Terrain_Ground(struct Driver *driver, struct ParticleEmitter *emSet);
 void VehEmitter_Sparks_Wall(struct Driver *driver, struct ParticleEmitter *emSet);

@@ -190,11 +190,12 @@ base character.
 
 Open **Exhausts** in character management or during import review. Use
 Left and Right to set **Count** from 0 to 6 and select an **Outlet**.
-The title shows the selected outlet and total count. All enabled outlets
+The title shows the selected outlet and total count. While browsing, all enabled outlets
 emit the same smoke as in a single-player race.
 
 Press Cross on **Position** or **Rotation** to enter direct adjustment.
-The highlighted numbers show the current values.
+Only the selected outlet emits smoke during adjustment. The highlighted
+numbers show the current values. Accept or cancel to see all outlets again.
 
 - **Position** uses the rear view as a fixed reference, even when you turn
   the preview. Left increases X, right decreases X and up increases Y.
