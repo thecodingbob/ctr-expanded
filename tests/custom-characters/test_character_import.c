@@ -254,19 +254,60 @@ static void CharacterImportTest_CharacterResources(const char *root)
 	SDL_AtomicInt cancel = {0};
 	struct CharacterResourceXA clip = CharacterResource_ReadXA(disc, xnf, sizeof(xnf), 0, &cancel);
 	CTR_TEST_CHECK(clip.size == 2 * PATCH_DISC_RAW_BYTES && clip.bytes[24] == 24 && clip.bytes[PATCH_DISC_RAW_BYTES + 24] == 26,
-	               "XA import isolates the selected channel and obeys the XNF raw-sector limit");
+	               "XA import isolates the selected channel within the ISO file");
 	if (clip.bytes == NULL) { CtrTest_Bail("XA fixture was not admitted"); }
-	struct CharacterResourceXA relocated = {.size = clip.size + PATCH_DISC_RAW_BYTES};
+	struct CharacterResourceXA relocated = {.size = clip.size + PATCH_DISC_RAW_BYTES, .declaredSize = clip.declaredSize};
 	relocated.bytes = calloc(1, relocated.size);
 	if (relocated.bytes == NULL) { CtrTest_Bail("cannot allocate relocated XA fixture"); }
 	memcpy(relocated.bytes, clip.bytes, clip.size);
 	relocated.bytes[12] = 17; relocated.bytes[17] = 3; relocated.bytes[21] = 3;
 	CTR_TEST_CHECK(CharacterResource_XAEqual(&clip, &relocated),
 	               "unchanged voice content is not imported just because its disc position, channel or trailing padding changed");
+	memcpy(relocated.bytes + clip.size, clip.bytes, PATCH_DISC_RAW_BYTES);
+	CTR_TEST_CHECK(!CharacterResource_XAEqual(&clip, &relocated), "extra audio with unchanged timing still replaces a voice");
+	memset(relocated.bytes + clip.size, 0, PATCH_DISC_RAW_BYTES);
+	NativeXaVoice_WriteTiming(relocated.bytes, (struct NativeXaVoiceTiming){.limit = 3, .ready = 15});
+	CTR_TEST_CHECK(CharacterResource_XAEqual(&clip, &relocated), "moving only the CD callback does not replace a voice");
+	memcpy(relocated.bytes + clip.size, clip.bytes, PATCH_DISC_RAW_BYTES);
+	CTR_TEST_CHECK(CharacterResource_XAEqual(&clip, &relocated), "a later callback can retain an extra sector for the fade");
+	relocated.declaredSize += PATCH_DISC_RAW_BYTES;
+	CTR_TEST_CHECK(!CharacterResource_XAEqual(&clip, &relocated), "additional declared audio still replaces the voice");
+	relocated.declaredSize = PATCH_DISC_RAW_BYTES;
+	clip.declaredSize = PATCH_DISC_RAW_BYTES;
+	relocated.bytes[PATCH_DISC_RAW_BYTES + 24] ^= 1;
+	CTR_TEST_CHECK(!CharacterResource_XAEqual(&clip, &relocated), "different samples within the shared fade tail are detected");
+	relocated.bytes[PATCH_DISC_RAW_BYTES + 24] ^= 1;
 	relocated.bytes[24] ^= 1;
 	CTR_TEST_CHECK(!CharacterResource_XAEqual(&clip, &relocated), "changed audio content is detected independently of padding");
 	free(relocated.bytes);
 	free(clip.bytes);
+	xnf[74] = 1;
+	unsigned char *marker = image + 27 * PATCH_DISC_RAW_BYTES;
+	marker[18] = marker[22] = 0;
+	unsigned char *tail = image + 26 * PATCH_DISC_RAW_BYTES + PATCH_DISC_DATA_OFFSET;
+	tail[16] = 1;
+	CtrTest_WriteFile(disc, image, sizeof(image));
+	clip = CharacterResource_ReadXA(disc, xnf, sizeof(xnf), 0, &cancel);
+	CTR_TEST_CHECK(clip.size == 2 * PATCH_DISC_RAW_BYTES && clip.bytes[PATCH_DISC_RAW_BYTES + 40] == 1,
+	               "a longer replacement voice continues past the XNF duration on its own channel");
+	struct NativeXaVoiceTiming timing;
+	CTR_TEST_CHECK(clip.bytes && NativeXaVoice_ReadTiming(clip.bytes, &timing) && timing.limit == 1 &&
+	               timing.first == 0 && timing.ready == 3, "the extracted channel retains the original CD data callback");
+	xnf[74] = 2;
+	struct CharacterResourceXA retimed = CharacterResource_ReadXA(disc, xnf, sizeof(xnf), 0, &cancel);
+	CTR_TEST_CHECK(retimed.bytes && !CharacterResource_XAEqual(&clip, &retimed), "XNF-only changes affect voice timing");
+	free(retimed.bytes);
+	free(clip.bytes);
+	unsigned char *firstSector = image + 24 * PATCH_DISC_RAW_BYTES;
+	firstSector[18] = firstSector[22] = 0xe4;
+	CtrTest_WriteFile(disc, image, sizeof(image));
+	clip = CharacterResource_ReadXA(disc, xnf, sizeof(xnf), 0, &cancel);
+	CTR_TEST_CHECK(clip.size == PATCH_DISC_RAW_BYTES && NativeXaVoice_ReadTiming(clip.bytes, &timing) &&
+	               timing.ready == 3 && clip.bytes[24] == 24, "import reads CdReady past EOF without copying later channel audio");
+	free(clip.bytes);
+	firstSector[18] = firstSector[22] = 0x64;
+	CtrTest_WriteFile(disc, image, sizeof(image));
+	xnf[74] = 3;
 	CTR_TEST_CHECK(NativeXA_TrackEntry(xnf, 75, 2, 0) == NULL && NativeXA_TrackEntry(xnf, sizeof(xnf), 2, 1) == NULL,
 	               "runtime and importer reject truncated and out-of-range XNF entries");
 	struct NativeXATable table;

@@ -205,10 +205,22 @@ The detector also imports changed portraits and voice resources:
   HOWL banks and compare metadata/sample bytes with retail.
 - The 16 used game XA roles follow retail semantic order, including Roo's repeated
   and non-linear IDs; the three unused race placement lines that end each retail set
-  are skipped. `XA/ENG.XNF` identifies file/channel/raw-sector limits separately
-  on each disc. Extracted clips contain only that channel within those bounds;
-  MSF disc timestamps are canonicalized. Set comparisons ignore non-audio padding
-  and channel placement. If any voice audio changed, all recognized roles from the
+  are skipped. `XA/ENG.XNF` gives the file, channel and end position in raw
+  sectors. The first data sector strictly past that position starts the fade.
+  Channel EOF stops audio collection. The scan continues looking for the data
+  callback within the same file. If no data sector occurs within 32 sectors
+  past the threshold, playback assumes the first position
+  past the threshold. The mixer lowers CD gain by 0x400 every 256 output samples.
+  Both disc playback and extraction use `native_xa_voice.h` for this timing.
+  Extraction keeps the selected audio channel through the fade and clears MSF
+  timestamps. The first raw sector stores a `CTV1` tag followed by three little-endian
+  16-bit sector offsets (XNF limit, data callback or zero, first audio sector)
+  at byte 2328, outside the sound groups. Untagged clips play to file end.
+  Reimport older Xdelta characters to recover missing audio and timing.
+  Moving the data callback alone does not mark a voice as replaced. When it
+  changes the number of retained sectors, comparison covers the declared audio
+  and the part of the fade present in both clips. If the audio or the declared
+  XNF limit changes, all recognized roles from the
   patched set are preserved, including unchanged lines, independently of the chosen
   fallback base. A wholly unchanged set is not bundled. `native_xa_table.h` owns
   the bounds/schema shared with playback.
