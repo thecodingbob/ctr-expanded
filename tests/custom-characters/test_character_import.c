@@ -364,8 +364,15 @@ static void CharacterImportTest_Folder(const char *root)
 	CharacterImport_Path(missing, root, "folder-no-model");
 	CharacterImportTest_WritePackage(missing, true, false);
 	batch = NativeCharacterImport_Create(TestRetailSource);
-	CTR_TEST_CHECK(NativeCharacterImport_AddFolder(batch, work, missing, "folder-no-model", &cancel) == LNG_EXPANDED_IMPORT_MISSING_FILES &&
+	CTR_TEST_CHECK(NativeCharacterImport_AddFolder(batch, work, missing, "folder-no-model", &cancel) == LNG_EXPANDED_IMPORT_MISSING_CHARACTER_MODEL &&
 	               NativeCharacterImport_Count(batch) == 0, "a package without a model in models/ is rejected");
+	NativeCharacterImport_Destroy(batch);
+	CharacterImport_Path(missing, root, "root-model");
+	CharacterImportTest_WritePackage(missing, false, false);
+	CharacterImportFixture_WriteModel(missing, "racer.ctr", 7);
+	batch = NativeCharacterImport_Create(TestRetailSource);
+	CTR_TEST_CHECK(NativeCharacterImport_AddFolder(batch, work, missing, "root-model", &cancel) == LNG_EXPANDED_IMPORT_MISSING_CHARACTER_MODEL &&
+	               NativeCharacterImport_Count(batch) == 0, "a loose racer model prompts for a .ctr in models/");
 	NativeCharacterImport_Destroy(batch);
 	CharacterImport_Path(missing, root, "Plain Racer");
 	CharacterImportTest_WritePackage(missing, false, true);

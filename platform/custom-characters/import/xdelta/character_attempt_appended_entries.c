@@ -271,7 +271,7 @@ enum ExpandedLngString NativeCharacterImport_DiscoverAppendedEntries(struct Nati
 				batch->items[added].voiceSlot = voiceSlot;
 			}
 			/* A group that is not a loadable package is not a character. */
-			if (error == LNG_EXPANDED_IMPORT_MISSING_FILES || error == LNG_EXPANDED_IMPORT_INVALID_FILES ||
+			if (error == LNG_EXPANDED_IMPORT_MISSING_CHARACTER_MODEL || error == LNG_EXPANDED_IMPORT_INVALID_FILES ||
 			    error == LNG_EXPANDED_IMPORT_INVALID_METADATA_FILES) { error = LNG_RESULT_OK; }
 		}
 		model->head = true;
