@@ -82,13 +82,32 @@ static void TestRetailOffsets(void)
 	}
 }
 
+static void TestFirstOutletEdit(void)
+{
+	struct VehExhaustProfile profile = {.configured = true, .count = VEH_EXHAUST_STANDARD};
+	for (int i = 0; i < profile.count; i++) { profile.outlets[i] = VehExhaust_StandardOutlet(i); }
+	profile.outlets[0].x++;
+	struct VehExhaustLayout layout;
+	VehExhaust_Prepare(&layout, &profile);
+	for (int i = 0; i < profile.count; i++)
+	{
+		for (int smoke = 0; smoke <= 1; smoke++)
+		{
+			SVec3 before = VehExhaust_Anchor(NULL, i, smoke);
+			SVec3 after = VehExhaust_Anchor(&layout, i, smoke);
+			CTR_TEST_CHECK(after.x == before.x + (i == 0) && after.y == before.y && after.z == before.z,
+			               "first edit moves only the selected outlet along the edited axis");
+		}
+	}
+}
+
 static void TestOutletViews(void)
 {
 	const struct VehExhaustProfile profile = {.configured = true, .count = 1, .outlets = {{10, 43, -59, 0, 0}}};
 	struct VehExhaustLayout layout;
 	VehExhaust_Prepare(&layout, &profile);
 	Vec3 jet = VehExhaust_Velocity(&layout, 0, FP8_ONE, -FP8_ONE);
-	CTR_TEST_CHECK(!jet.x && !jet.y && jet.z == -FP8_ONE, "zero angles launch straight back");
+	CTR_TEST_CHECK(!jet.x && jet.y == FP8_ONE && jet.z == -FP8_ONE, "zero angles preserve the retail upward and backward launch");
 	static const struct
 	{
 		int cosine, sine;
@@ -104,52 +123,35 @@ static void TestOutletViews(void)
 		VehGteSetRotTransMatrix(&kart.matrix);
 		VehTurbo_PoseFlame(&driver, &flame, 0, &layout, TURBO_FIRE_SIZE_MAX);
 		VECTOR smoke = ModelAttachment_Offset(&kart.matrix, kart.scale, VehExhaust_Anchor(&layout, 0, true), FRACTIONAL_BITS_8);
-		CTR_TEST_CHECK(smoke.vx == views[i].x * FP8_ONE && smoke.vy == -43 * FP8_ONE && smoke.vz == views[i].z * FP8_ONE,
+		CTR_TEST_CHECK(flame.matrix.t[0] == views[i].x && flame.matrix.t[1] == -43 && flame.matrix.t[2] == views[i].z,
 		               "rear, front and both sides transform the same local outlet");
-		CTR_TEST_CHECK(smoke.vx == flame.matrix.t[0] * FP8_ONE && smoke.vy == flame.matrix.t[1] * FP8_ONE &&
-		               smoke.vz == flame.matrix.t[2] * FP8_ONE, "flame and smoke start together in every view");
+		CTR_TEST_CHECK(smoke.vx == (views[i].x + 4 * views[i].sine) * FP8_ONE && smoke.vy == -51 * FP8_ONE &&
+		               smoke.vz == (views[i].z + 4 * views[i].cosine) * FP8_ONE, "smoke offset follows the kart in every view");
 	}
 }
 
 static void TestSmokeLift(void)
 {
-	for (int custom = 0; custom <= 1; custom++)
+	struct ParticleAxis race = {.startVal = -0x400, .velocity = 0x400, .accel = -FP8_ONE};
+	struct ParticleAxis menu = {.startVal = 0x400, .velocity = -0x400, .accel = -FP8_ONE};
+	VehExhaust_ApplyVerticalMotion(&race, false);
+	VehExhaust_ApplyVerticalMotion(&menu, true);
+	for (int tick = 0; tick < 5; tick++)
 	{
-		struct ParticleAxis race = {.startVal = -0x400, .velocity = 0x400, .accel = -FP8_ONE};
-		struct ParticleAxis menu = {.startVal = 0x400, .velocity = -0x400, .accel = -FP8_ONE};
-		VehExhaust_ApplyVerticalMotion(&race, custom, false);
-		VehExhaust_ApplyVerticalMotion(&menu, custom, true);
-		for (int tick = 0; tick < 5; tick++)
-		{
-			race.startVal += race.velocity;
-			menu.startVal += menu.velocity;
-			race.velocity += race.accel;
-			menu.velocity += menu.accel;
-			CTR_TEST_CHECK(race.startVal == -menu.startVal && race.velocity == -menu.velocity,
-			               "menu smoke matches the race trajectory throughout its lifetime");
-		}
-		if (!custom)
-		{
-			CTR_TEST_CHECK(race.startVal == 6 * FP8_ONE && race.accel == -FP8_ONE, "retail race trajectory stays unchanged");
-		}
+		race.startVal += race.velocity;
+		menu.startVal += menu.velocity;
+		race.velocity += race.accel;
+		menu.velocity += menu.accel;
+		CTR_TEST_CHECK(race.startVal == -menu.startVal && race.velocity == -menu.velocity,
+		               "menu smoke matches the race trajectory throughout its lifetime");
 	}
-	for (int preview = 0; preview <= 1; preview++)
-	{
-		struct ParticleAxis y = {.startVal = 1000 - 20, .velocity = 20, .accel = -FP8_ONE};
-		VehExhaust_ApplyVerticalMotion(&y, true, preview);
-		y.startVal += y.velocity;
-		y.velocity += y.accel;
-		CTR_TEST_CHECK(y.startVal == 1000 && y.velocity == 20, "lift preserves the origin and launch direction");
-		y.startVal += y.velocity;
-		y.velocity += y.accel;
-		CTR_TEST_CHECK(y.startVal == 1020 && y.velocity == 20 + (preview ? -FP8_ONE : FP8_ONE),
-		               "smoke rises after the initial straight segment in both coordinate systems");
-	}
+	CTR_TEST_CHECK(race.startVal == 6 * FP8_ONE && race.accel == -FP8_ONE, "all outlets use retail acceleration");
 }
 
 int main(void)
 {
 	TestRetailOffsets();
+	TestFirstOutletEdit();
 	TestOutletViews();
 	TestSmokeLift();
 	static struct Model custom, retail;
@@ -184,12 +186,12 @@ int main(void)
 	CTR_TEST_CHECK(flames[0].matrix.t[0] == 112 && flames[0].matrix.t[2] == -55 && flames[0].matrix.m[0][2] == -FP_ONE &&
 	               flames[1].matrix.t[0] == 80 && flames[1].matrix.m[1][2] == -FP_ONE, "independent local positions and tilt");
 	Vec3 velocity = VehExhaust_Velocity(&cache->exhausts, 0, FP8_ONE, -FP8_ONE);
-	CTR_TEST_CHECK(velocity.x == FP8_ONE && !velocity.y && !velocity.z, "a sideways jet has no built-in lift");
+	CTR_TEST_CHECK(velocity.x == FP8_ONE && velocity.y == FP8_ONE && !velocity.z, "yaw turns the backward component and preserves lift");
 	velocity = VehExhaust_Velocity(&cache->exhausts, 1, FP8_ONE, -FP8_ONE);
-	CTR_TEST_CHECK(!velocity.x && velocity.y == FP8_ONE && !velocity.z, "a vertical jet has no horizontal component");
+	CTR_TEST_CHECK(!velocity.x && velocity.y == FP8_ONE && velocity.z == FP8_ONE, "pitch rotates both components of the retail launch");
 	Vec3 origin = VehExhaust_Position(&cache->exhausts, 1, &kart, true);
-	CTR_TEST_CHECK(origin.x == -20 * FP8_ONE && origin.y == 33 * FP8_ONE && origin.z == -40 * FP8_ONE,
-	               "authored smoke and flame origins agree");
+	CTR_TEST_CHECK(origin.x == -20 * FP8_ONE && origin.y == 41 * FP8_ONE && origin.z == -44 * FP8_ONE,
+	               "pitch changes launch direction without moving the smoke anchor");
 	const MATRIX turn = {.m = {{0, 0, FP_ONE}, {0, FP_ONE, 0}, {-FP_ONE, 0, 0}}};
 	VECTOR rotated = ModelAttachment_Rotate(&turn, (Vec3){200 * FP8_ONE, 0, -40 * FP8_ONE});
 	CTR_TEST_CHECK(rotated.vx == -40 * FP8_ONE && rotated.vz == -200 * FP8_ONE, "wide particle offsets rotate without truncation");

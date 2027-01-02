@@ -72,16 +72,27 @@ static inline struct VehExhaustOutlet VehExhaust_StandardOutlet(int index)
 	return (struct VehExhaustOutlet){.x = index ? -18 : 18, .y = 48, .z = -52};
 }
 
-// Only retail outlets have distinct smoke and flame origins.
+// Keep the retail smoke offset in kart space when an outlet becomes editable.
 static inline SVec3 VehExhaust_Anchor(const struct VehExhaustLayout *layout, int index, bool smoke)
 {
+	enum { SMOKE_UP = 8, SMOKE_BACK = 4 };
+	SVec3 anchor;
 	if (layout)
 	{
 		const int16_t *p = layout->poses[index].position;
-		return (SVec3){p[0], p[1], p[2]};
+		anchor = (SVec3){p[0], p[1], p[2]};
 	}
-	const struct VehExhaustOutlet outlet = VehExhaust_StandardOutlet(index);
-	return (SVec3){outlet.x, smoke ? 56 : outlet.y, smoke ? -56 : outlet.z};
+	else
+	{
+		const struct VehExhaustOutlet outlet = VehExhaust_StandardOutlet(index);
+		anchor = (SVec3){outlet.x, outlet.y, outlet.z};
+	}
+	if (smoke)
+	{
+		anchor.y += SMOKE_UP;
+		anchor.z -= SMOKE_BACK;
+	}
+	return anchor;
 }
 
 static inline Vec3 VehExhaust_Position(const struct VehExhaustLayout *layout, int index, const struct Instance *kart, bool smoke)
@@ -92,23 +103,18 @@ static inline Vec3 VehExhaust_Position(const struct VehExhaustLayout *layout, in
 static inline Vec3 VehExhaust_Velocity(const struct VehExhaustLayout *layout, int index, int retailUp, int back)
 {
 	if (!layout) { return (Vec3){0, retailUp, back}; }
-	// Launch along the same local -Z axis as the flame.
+	// Rotate the full retail launch vector into the outlet frame.
 	const int16_t (*r)[3] = layout->poses[index].rotation;
-	return (Vec3){FP_MULT(r[0][2], back), FP_MULT(r[1][2], back), FP_MULT(r[2][2], back)};
+	return (Vec3){
+	    (r[0][1] * retailUp + r[0][2] * back) >> FRACTIONAL_BITS,
+	    (r[1][1] * retailUp + r[1][2] * back) >> FRACTIONAL_BITS,
+	    (r[2][1] * retailUp + r[2][2] * back) >> FRACTIONAL_BITS};
 }
 
-static inline void VehExhaust_ApplyVerticalMotion(struct ParticleAxis *vertical, bool custom, bool preview)
+static inline void VehExhaust_ApplyVerticalMotion(struct ParticleAxis *vertical, bool preview)
 {
-	// The preview camera looks down +Z with screen Y pointing down.
-	// Mirror gravity as well as the kart's launch vector.
+	// The preview camera points Y down, opposite to the race.
 	if (preview) { vertical->accel = -vertical->accel; }
-	if (!custom) { return; }
-	// Authored jets rise instead of braking the retail upward launch.
-	vertical->accel = -vertical->accel;
-	// The first update places the particle at the outlet. Leave its velocity
-	// along the jet at that point so only subsequent motion curves upward.
-	vertical->velocity -= vertical->accel;
-	vertical->startVal += vertical->accel;
 }
 
 #endif

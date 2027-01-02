@@ -449,11 +449,11 @@ and aim use this fixed reference after the view turns. Left increases local X
 and yaw, up increases Y and pitch, and L2 increases Z toward the nose. Fractional movement accumulates during
 each adjustment. Rotation input changes local yaw and pitch. Cancelling
 restores the selected outlet and its original override state.
-For authored outlets, the initial smoke velocity follows the same local
-negative Z axis as the flame. The first particle update places the smoke at
-the outlet. Buoyancy then acts vertically, independent of the outlet angles.
-The menu's vertical axis points down, while the race's points up. Standard
-outlets keep their original launch velocity and acceleration.
+Authored outlets rotate the retail upward and backward smoke velocity by
+the outlet orientation before applying the kart rotation. The first update
+places smoke at the same kart-local offset from the flame for every outlet
+(+8 Y, -4 Z) before scaling. All outlets use retail vertical
+acceleration, mirrored in the preview because its Y axis points down.
 The preview uses the single-player exhaust emitter,
 restricted to the preview camera. The list emits all outlets and each
 submenu emits only its selected outlet. Closing the preview releases its smoke

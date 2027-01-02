@@ -95,7 +95,7 @@ enum
 };
 
 
-static struct Particle *VehEmitter_Exhaust(struct Driver *d, VECTOR *exhaustPos, VECTOR *exhaustVel, int cameraID, bool custom)
+static struct Particle *VehEmitter_Exhaust(struct Driver *d, VECTOR *exhaustPos, VECTOR *exhaustVel, int cameraID)
 {
 	int exhaustType;
 	struct ParticleEmitter *emSet;
@@ -151,7 +151,7 @@ static struct Particle *VehEmitter_Exhaust(struct Driver *d, VECTOR *exhaustPos,
 	p->axis[2].velocity = (s16)exhaustVel->vz;
 	if (exhaustType != VEH_EMITTER_EXHAUST_ICON_WATER)
 	{
-		VehExhaust_ApplyVerticalMotion(&p->axis[PARTICLE_AXIS_POS_Y], custom, preview);
+		VehExhaust_ApplyVerticalMotion(&p->axis[PARTICLE_AXIS_POS_Y], preview);
 	}
 
 	p->otIndexOffset = d->instSelf->depthBiasNormal;
@@ -632,7 +632,7 @@ static void VehEmitter_EmitExhausts(struct Driver *driver, const struct VehExhau
 	const struct Instance *kart = driver->instSelf;
 	const int count = VehExhaust_Count(layout);
 	if (!count) { return; }
-	const int retailUp = layout ? 0 : VehPhysForce_ScaleValue(driver, VEH_EMITTER_EXHAUST_VEL_Y);
+	const int retailUp = VehPhysForce_ScaleValue(driver, VEH_EMITTER_EXHAUST_VEL_Y);
 	const int back = VehPhysForce_ScaleValue(driver, VEH_EMITTER_EXHAUST_VEL_Z);
 	struct RngDeadCoedState saved = GAME_TRACKER->deadcoed_struct;
 	for (int i = 0; i < count; i++)
@@ -641,7 +641,7 @@ static void VehEmitter_EmitExhausts(struct Driver *driver, const struct VehExhau
 		SVec3 anchor = VehExhaust_Anchor(layout, i, true);
 		VECTOR pos = ModelAttachment_Offset(&kart->matrix, kart->scale, anchor, FRACTIONAL_BITS_8);
 		VECTOR vel = ModelAttachment_Rotate(&kart->matrix, VehExhaust_Velocity(layout, i, retailUp, back));
-		struct Particle *particle = VehEmitter_Exhaust(driver, &pos, &vel, cameraID, layout != NULL);
+		struct Particle *particle = VehEmitter_Exhaust(driver, &pos, &vel, cameraID);
 		if (particle)
 		{
 			Particle_AttachOrigin(particle, anchor);

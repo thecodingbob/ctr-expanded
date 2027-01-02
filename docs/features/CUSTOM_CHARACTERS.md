@@ -217,10 +217,12 @@ Shift to turn the view.
 Positions use local kart units from -255 to 255 before scaling. Positive Y
 points up and negative Z points back. Angles range from -180 to 180 degrees.
 For a custom outlet, H 0 and V 0 point straight back. Positive pitch raises
-the jet and positive yaw turns it toward positive X. Smoke starts along the
-flame axis and rises after leaving the outlet. Check depth from the side
+the jet and positive yaw turns it toward positive X. The position sets the flame origin.
+Smoke starts 8 units above and 4 behind it in kart coordinates, with the
+standard 45-degree upward launch relative to the outlet orientation.
+The flame follows the outlet axis. Check depth from the side
 before setting the angles. **Restore defaults** brings back the original
-pair with its separate smoke offsets and upward launch.
+pair.
 A malformed list falls back to the standard pair.
 
 ## Troubleshooting
