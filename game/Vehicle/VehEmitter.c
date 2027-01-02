@@ -633,9 +633,14 @@ static void VehEmitter_EmitExhausts(struct Driver *driver, const struct VehExhau
 	struct RngDeadCoedState saved = GAME_TRACKER->deadcoed_struct;
 	for (int i = 0; i < count; i++)
 	{
-		VECTOR pos = VehExhaust_Transform(&kart->matrix, VehExhaust_Position(layout, i, kart, true));
-		VECTOR vel = VehExhaust_Transform(&kart->matrix, VehExhaust_Velocity(layout, i, up, back));
-		VehEmitter_Exhaust(driver, &pos, &vel, cameraID);
+		SVec3 anchor = VehExhaust_Anchor(layout, i, true);
+		VECTOR pos = ModelAttachment_Offset(&kart->matrix, kart->scale, anchor, FRACTIONAL_BITS_8);
+		VECTOR vel = ModelAttachment_Rotate(&kart->matrix, VehExhaust_Velocity(layout, i, up, back));
+		struct Particle *particle = VehEmitter_Exhaust(driver, &pos, &vel, cameraID);
+		if (particle && cameraID < 0)
+		{
+			Particle_AttachOrigin(particle, anchor);
+		}
 	}
 	// Custom outlet counts must not advance the shared particle stream.
 	if (layout || cameraID >= 0) { GAME_TRACKER->deadcoed_struct = saved; }

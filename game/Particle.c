@@ -553,6 +553,16 @@ void Particle_UpdateNew(struct Particle *previousHead)
 	Particle_UpdateRange(head, *head, previousHead);
 }
 
+void Particle_AttachOrigin(struct Particle *particle, SVec3 anchor)
+{
+	struct ParticleMotionSlot *slot = ParticleMotion_Find(particle);
+	if (slot)
+	{
+		slot->anchor = anchor;
+		slot->attached = true;
+	}
+}
+
 void Particle_UpdateAllParticles(void)
 {
 	struct GameTracker *gGT = sdata->gGT;

@@ -249,6 +249,31 @@ int main(void)
 	CHECK(backBuffer.primMem.cursor == prim);
 	exhaust = saved;
 
+	CTR_TEST_SECTION("fresh smoke follows the sampled outlet for its first interval only");
+	const SVec3 outletPose = {0, 40, -80};
+	original.matrix = (MATRIX){.m = {{0, 0, FP_ONE}, {0, FP_ONE, 0}, {-FP_ONE, 0, 0}}};
+	original.scale = (SVec3){FP_ONE, FP_ONE / 2, FP_ONE};
+	sampledKart.inst.matrix = (MATRIX){.m = {{FP_ONE, 0, 0}, {0, FP_ONE, 0}, {0, 0, FP_ONE}}};
+	sampledKart.inst.scale = (SVec3){FP_ONE, FP_ONE, FP_ONE};
+	ParticleMotion_Begin(&game);
+	ParticleMotion_Forget(&exhaust);
+	exhaust.axis[0].startVal = -80 * FP8_ONE + 11;
+	exhaust.axis[1].startVal = 20 * FP8_ONE;
+	exhaust.axis[2].startVal = 0;
+	Particle_AttachOrigin(&exhaust, outletPose);
+	game.frameTimer_MainFrame_ResetDB++;
+	ParticleMotion_Begin(&game);
+	sample = ParticleMotion_SampleView(&exhaust, 0, ResolveKart);
+	CHECK(sample != &exhaust && sample->axis[0].startVal == 11 && sample->axis[1].startVal == 40 * FP8_ONE);
+	CHECK(sample->axis[2].startVal == -80 * FP8_ONE && exhaust.axis[2].startVal == 0);
+	game.frameTimer_MainFrame_ResetDB++;
+	exhaust.axis[2].startVal = -4 * FP8_ONE;
+	ParticleMotion_Begin(&game);
+	sample = ParticleMotion_SampleView(&exhaust, FP_ONE / 2, ResolveKart);
+	CHECK(sample->axis[2].startVal == -2 * FP8_ONE && sample->axis[0].startVal == exhaust.axis[0].startVal);
+	ParticleMotion_Reset();
+	exhaust = saved;
+
 	CTR_TEST_SECTION("native particles retain precise corners and line colours");
 	g_config.renderer = RENDERER_NATIVE;
 	backBuffer.primMem.cursor = prim;

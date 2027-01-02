@@ -1,6 +1,7 @@
 #pragma once
 
 #include <common.h>
+#include "ModelAttachment.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -9,6 +10,8 @@
 struct ParticleMotionSlot
 {
 	struct Particle sample;
+	SVec3 anchor;
+	bool attached;
 	u32 *privatePacket[len(((struct GameTracker *)0)->pushBuffer)];
 	int previous[PARTICLE_AXIS_COLOR_R], current[PARTICLE_AXIS_COLOR_R];
 	u32 tick;
@@ -106,6 +109,7 @@ static inline void ParticleMotion_Forget(const struct Particle *particle)
 	if (slot)
 	{
 		slot->valid = false;
+		slot->attached = false;
 	}
 }
 
@@ -118,6 +122,8 @@ static inline void ParticleMotion_Record(const struct Particle *particle)
 		{
 			continue;
 		}
+		// Once released, smoke follows its own trajectory, not subsequent kart turns.
+		if (slot->valid && slot->tick != particleMotion.tick) { slot->attached = false; }
 		bool pair = slot->valid && slot->tick + 1 == particleMotion.tick;
 		for (int i = 0; i < PARTICLE_AXIS_COLOR_R; i++)
 		{
@@ -158,7 +164,19 @@ static inline void ParticleMotion_Begin(const struct GameTracker *game)
 	ParticleMotion_Record(game->particleList_heatWarp);
 }
 
-static inline struct Particle *ParticleMotion_Sample(struct Particle *head, int phase)
+static inline void ParticleMotion_AnchorOrigin(struct Particle *sample, SVec3 anchor,
+                                               const struct Instance *live, const struct Instance *kart)
+{
+	// Preserve the emitter's random displacement and first integration.
+	VECTOR from = ModelAttachment_Offset(&live->matrix, live->scale, anchor, FRACTIONAL_BITS_8);
+	VECTOR to = ModelAttachment_Offset(&kart->matrix, kart->scale, anchor, FRACTIONAL_BITS_8);
+	sample->axis[PARTICLE_AXIS_POS_X].startVal += to.vx - from.vx;
+	sample->axis[PARTICLE_AXIS_POS_Y].startVal += to.vy - from.vy;
+	sample->axis[PARTICLE_AXIS_POS_Z].startVal += to.vz - from.vz;
+}
+
+static inline struct Particle *ParticleMotion_SampleView(struct Particle *head, int phase,
+                                                         struct Instance *(*resolveOwner)(struct Instance *))
 {
 	struct Particle *result = NULL;
 	struct Particle **link = &result;
@@ -182,9 +200,19 @@ static inline struct Particle *ParticleMotion_Sample(struct Particle *head, int 
 			s64 delta = (s64)slot->current[i] - slot->previous[i];
 			sample->axis[i].startVal = slot->previous[i] + delta * phase / FP_ONE;
 		}
+		if (slot->attached && resolveOwner && p->owner.driverInst && !(p->owner.driverInst->flags & PUSHBUFFER_EXISTS))
+		{
+			const struct Instance *kart = resolveOwner(p->owner.driverInst);
+			if (kart) { ParticleMotion_AnchorOrigin(sample, slot->anchor, p->owner.driverInst, kart); }
+		}
 		*link = sample;
 		link = &sample->next;
 	}
 	*link = NULL;
 	return result;
+}
+
+static inline struct Particle *ParticleMotion_Sample(struct Particle *head, int phase)
+{
+	return ParticleMotion_SampleView(head, phase, NULL);
 }

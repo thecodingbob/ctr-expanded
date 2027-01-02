@@ -15,6 +15,9 @@ struct RenderCandidate
 	struct Instance *source;
 	struct Driver *driver;
 	struct RenderCandidate *rangeOwner, *nextShared;
+	SVec3 anchor;
+	bool attached;
+	const struct RenderCandidate *sampleAt;
 	struct InstDrawPerPlayer view;
 	size_t modelIndex;
 	int player;
@@ -147,7 +150,7 @@ static bool RenderCapture_HasRange(const struct Instance *inst)
 	return slot && renderCapture.items[slot->candidate].rangeOwner;
 }
 
-void RenderBucket_ShareRange(struct Instance *child, struct Instance *owner)
+static void RenderCapture_ShareRange(struct Instance *child, struct Instance *owner, const SVec3 *anchor)
 {
 	if (!child || !owner)
 	{
@@ -168,9 +171,27 @@ void RenderBucket_ShareRange(struct Instance *child, struct Instance *owner)
 		}
 		struct RenderCandidate *item = &renderCapture.items[dst->candidate];
 		item->rangeOwner = &renderCapture.items[src->candidate];
+		if (anchor)
+		{
+			item->anchor = *anchor;
+			item->attached = true;
+			// Sample the parent at its earliest child if it comes later in the draw queue.
+			struct RenderCandidate *parent = item->rangeOwner;
+			if (item < parent && (!parent->sampleAt || item < parent->sampleAt)) { parent->sampleAt = item; }
+		}
 		item->nextShared = renderCapture.shared;
 		renderCapture.shared = item;
 	}
+}
+
+void RenderBucket_ShareRange(struct Instance *child, struct Instance *owner)
+{
+	RenderCapture_ShareRange(child, owner, NULL);
+}
+
+void RenderBucket_Attach(struct Instance *child, struct Instance *owner, SVec3 anchor)
+{
+	RenderCapture_ShareRange(child, owner, &anchor);
 }
 
 // Bind once per kart. Preserve the original tire pass if a visible

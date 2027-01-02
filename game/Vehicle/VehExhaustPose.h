@@ -5,6 +5,8 @@
 #include "VehExhaust.h"
 #include <math.h>
 
+#include <game/ModelAttachment.h>
+
 // Local forward for the jet is -Z. Positive pitch raises it and positive yaw turns it toward +X.
 static inline void VehExhaust_Prepare(struct VehExhaustLayout *layout, const struct VehExhaustProfile *profile)
 {
@@ -68,28 +70,21 @@ static inline struct VehExhaustOutlet VehExhaust_StandardOutlet(int index)
 	return (struct VehExhaustOutlet){.x = index ? -18 : 18, .y = 48, .z = -52};
 }
 
-// Retail smoke starts eight units above and four units behind the flame. Authored
-// positions are shared, retaining sub-unit precision for particle coordinates.
+// Only retail outlets have distinct smoke and flame origins.
+static inline SVec3 VehExhaust_Anchor(const struct VehExhaustLayout *layout, int index, bool smoke)
+{
+	if (layout)
+	{
+		const int16_t *p = layout->poses[index].position;
+		return (SVec3){p[0], p[1], p[2]};
+	}
+	const struct VehExhaustOutlet outlet = VehExhaust_StandardOutlet(index);
+	return (SVec3){outlet.x, smoke ? 56 : outlet.y, smoke ? -56 : outlet.z};
+}
+
 static inline Vec3 VehExhaust_Position(const struct VehExhaustLayout *layout, int index, const struct Instance *kart, bool smoke)
 {
-	const struct VehExhaustOutlet outlet = VehExhaust_StandardOutlet(index);
-	const int16_t standard[] = {outlet.x, smoke ? 56 : outlet.y, smoke ? -56 : outlet.z};
-	const int16_t *p = layout ? layout->poses[index].position : standard;
-	const int shift = smoke ? FRACTIONAL_BITS - FRACTIONAL_BITS_8 : FRACTIONAL_BITS;
-	return (Vec3){kart->scale.x * p[0] >> shift, kart->scale.y * p[1] >> shift, kart->scale.z * p[2] >> shift};
-}
-
-// Keep the full particle offset when a custom outlet exceeds the GTE's
-// signed 16-bit input range at eight fractional bits.
-static inline int VehExhaust_Dot(const s16 *basis, Vec3 point)
-{
-	return (int)(((int64_t)basis[0] * point.x + (int64_t)basis[1] * point.y + (int64_t)basis[2] * point.z) >> FRACTIONAL_BITS);
-}
-
-static inline VECTOR VehExhaust_Transform(const MATRIX *matrix, Vec3 local)
-{
-	return (VECTOR){.vx = VehExhaust_Dot(matrix->m[0], local), .vy = VehExhaust_Dot(matrix->m[1], local),
-	                .vz = VehExhaust_Dot(matrix->m[2], local)};
+	return ModelAttachment_Scale(VehExhaust_Anchor(layout, index, smoke), kart->scale, smoke ? FRACTIONAL_BITS_8 : 0);
 }
 
 static inline Vec3 VehExhaust_Velocity(const struct VehExhaustLayout *layout, int index, int up, int back)

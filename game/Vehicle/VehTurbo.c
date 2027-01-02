@@ -42,9 +42,13 @@ void VehTurbo_ProcessBucket(struct Thread *turboThread)
 	{
 		struct Turbo *turbo = turboThread->object;
 		struct Instance *kart = turbo->driver->instSelf;
+		const struct VehExhaustLayout *layout = VehExhaust_Layout(turbo->driver);
 		for (int i = 0; i < turbo->flameCount; i++)
 		{
-			RenderBucket_ShareRange(turbo->flames[i], kart);
+			if (i < VehExhaust_Count(layout))
+			{
+				RenderBucket_Attach(turbo->flames[i], kart, VehExhaust_Anchor(layout, i, false));
+			}
 		}
 	}
 }

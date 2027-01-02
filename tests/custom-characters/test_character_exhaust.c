@@ -26,9 +26,18 @@ void INSTANCE_Death(struct Instance *inst)
 	allocated--;
 }
 
-void RenderBucket_ShareRange(struct Instance *child, struct Instance *owner)
+void RenderBucket_Attach(struct Instance *child, struct Instance *owner, SVec3 anchor)
 {
-	(void)child; (void)owner;
+	CTR_TEST_CHECK(child == &flames[shared] && owner, "each captured flame stays bound to its kart");
+	if (owner->model == sdata->customDriverModels[0].model)
+	{
+		const int16_t *point = sdata->customDriverModels[0].exhausts.poses[shared].position;
+		CTR_TEST_CHECK(anchor.x == point[0] && anchor.y == point[1] && anchor.z == point[2], "custom flame uses its own outlet");
+	}
+	else
+	{
+		CTR_TEST_CHECK(anchor.x == (shared ? -18 : 18) && anchor.y == 48 && anchor.z == -52, "standard flame keeps its retail offset");
+	}
 	shared++;
 }
 
@@ -61,7 +70,7 @@ static void TestRetailOffsets(void)
 		MTC2(CTR_PackS16Pair(x, 7 * kart.scale.y >> 1), 0);
 		MTC2(-56 * kart.scale.z >> 4, 1);
 		gte_rtv0();
-		VECTOR smoke = VehExhaust_Transform(&kart.matrix, VehExhaust_Position(NULL, i, &kart, true));
+		VECTOR smoke = ModelAttachment_Rotate(&kart.matrix, VehExhaust_Position(NULL, i, &kart, true));
 		CTR_TEST_CHECK(smoke.vx == MFC2_S(25) && smoke.vy == MFC2_S(26) && smoke.vz == MFC2_S(27),
 		               "rotated smoke matches the original GTE at nonuniform scale");
 		Vec3 fire = VehExhaust_Position(NULL, i, &kart, false);
@@ -111,13 +120,16 @@ int main(void)
 	CTR_TEST_CHECK(origin.x == -20 * FP8_ONE && origin.y == 33 * FP8_ONE && origin.z == -40 * FP8_ONE,
 	               "authored smoke and flame origins agree");
 	const MATRIX turn = {.m = {{0, 0, FP_ONE}, {0, FP_ONE, 0}, {-FP_ONE, 0, 0}}};
-	VECTOR rotated = VehExhaust_Transform(&turn, (Vec3){200 * FP8_ONE, 0, -40 * FP8_ONE});
+	VECTOR rotated = ModelAttachment_Rotate(&turn, (Vec3){200 * FP8_ONE, 0, -40 * FP8_ONE});
 	CTR_TEST_CHECK(rotated.vx == -40 * FP8_ONE && rotated.vz == -200 * FP8_ONE, "wide particle offsets rotate without truncation");
 	VehTurbo_ProcessBucket(&thread);
 	CTR_TEST_CHECK(shared == VEH_EXHAUST_MAX, "all flames share the kart range");
 	kart.model = &retail;
 	VehExhaust_Bind(&driver);
 	VehTurbo_ThTick(&thread);
+	shared = 0;
+	VehTurbo_ProcessBucket(&thread);
+	CTR_TEST_CHECK(shared == VEH_EXHAUST_STANDARD, "retail flames use the same attachment path after a model swap");
 	CTR_TEST_CHECK(allocated == 2 && flames[0].matrix.t[0] == 118 && flames[1].matrix.t[0] == 82 &&
 	               flames[1].matrix.m[0][0] == -FP_ONE, "retail fallback restores mirrored flames");
 	Vec3 smoke = VehExhaust_Position(NULL, 1, &kart, true);

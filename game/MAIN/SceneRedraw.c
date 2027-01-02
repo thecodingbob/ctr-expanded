@@ -164,9 +164,19 @@ static bool SceneRedraw_Models(struct SceneBuffers *buf, int phase)
 		struct SceneModel *model = &buf->models[candidate->modelIndex];
 		if (renderHistory.slots[candidate->modelIndex].candidate == i)
 		{
-			if (!RenderHistory_Sample(game, candidate->source, phase, &model->pose))
+			if (!candidate->sampleAt && !RenderHistory_Sample(game, candidate->source, phase, &model->pose))
 			{
 				return false;
+			}
+			if (candidate->attached)
+			{
+				const struct RenderCandidate *owner = candidate->rangeOwner;
+				struct RenderPose *kart = &buf->models[owner->modelIndex].pose;
+				if (owner->sampleAt == candidate && !RenderHistory_Sample(game, owner->source, phase, kart))
+				{
+					return false;
+				}
+				RenderHistory_AnchorPosition(&model->pose, kart, candidate->anchor);
 			}
 			model->instance = *candidate->source;
 			model->instance.matrix = model->pose.matrix;
@@ -243,7 +253,7 @@ static bool SceneRedraw_Models(struct SceneBuffers *buf, int phase)
 			return false;
 		}
 		renderCapture.layers.particleReplacements = particleMotion.words ? particleMotion.replacements : NULL;
-		struct Particle *particles = ParticleMotion_Sample(game->particleList_ordinary, phase);
+		struct Particle *particles = ParticleMotion_SampleView(game->particleList_ordinary, phase, SceneRedraw_ModelOwner);
 		for (int i = 0; i < renderHistory.views; i++)
 		{
 			Particle_RenderView(game, &game->pushBuffer[i], particles, SceneRedraw_ModelOwner);
